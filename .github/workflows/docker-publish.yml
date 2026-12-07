@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: matt-riley/matt-riley-ci/.github/workflows/docker-ghcr-publish.yml@002d16c00bc74ebced433f0a16187c9b13451194 # v4
+    uses: matt-riley/matt-riley-ci/.github/workflows/docker-ghcr-publish.yml@8526bf82dbe51e5c0f5db5a2fe7ad09b03a60107 # v4
     with:
       tag-name: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     secrets:
