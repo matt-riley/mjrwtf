@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.12](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.11...mjrwtf-v0.11.12) (2026-12-11)
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5 for stdlib vulnerabilities ([#590](https://github.com/matt-riley/mjrwtf/issues/590)) ([bea55b9](https://github.com/matt-riley/mjrwtf/commit/bea55b97fc87ad2ac2254fcf799663f89756255b))
+* **deps:** bump golang.org/x/net to v0.64.0 for GO-2026-7051 ([#591](https://github.com/matt-riley/mjrwtf/issues/591)) ([65877a4](https://github.com/matt-riley/mjrwtf/commit/65877a471946fcabcf638159d400113e3e19eba0))
+* **deps:** update module charm.land/bubbles/v2 to v2.2.2 ([dd4f194](https://github.com/matt-riley/mjrwtf/commit/dd4f1946ea60343f4e7790f5ebf01acd67a9ecbc))
+* **deps:** update weekly minor and pin updates ([#574](https://github.com/matt-riley/mjrwtf/issues/574)) ([8970d05](https://github.com/matt-riley/mjrwtf/commit/8970d052b2a3897a84dace809e0d45b17630aa93))
+* **deps:** update weekly patch and digest updates ([cf15b9a](https://github.com/matt-riley/mjrwtf/commit/cf15b9ac4e5fbbb6f4c430b8b9362b9aa733c1cd))
+* **deps:** update weekly patch and digest updates ([f6f9102](https://github.com/matt-riley/mjrwtf/commit/f6f91027139899cad7a75302970519bc36a093e9))
+* **deps:** update weekly patch and digest updates ([ede06f4](https://github.com/matt-riley/mjrwtf/commit/ede06f4f77dab88538371dfe6e916586e1bef119))
+* **deps:** update weekly patch and digest updates ([e77ea5e](https://github.com/matt-riley/mjrwtf/commit/e77ea5ee50269c4e894c7ea6e2b5203ad98fcb35))
+* **deps:** update weekly patch and digest updates ([ec82f52](https://github.com/matt-riley/mjrwtf/commit/ec82f52fe42d3f21cb44b95730f69740b0084a74))
+
 ## [0.11.11](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.10...mjrwtf-v0.11.11) (2026-11-05)
 
 
