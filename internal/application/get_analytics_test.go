@@ -197,13 +197,17 @@ func TestGetAnalyticsUseCase_Execute_AllTimeStats(t *testing.T) {
 	})
 
 	t.Run("unauthorized access", func(t *testing.T) {
+		clickRepo.getStatsByURLFunc = func(context.Context, int64) (*click.Stats, error) {
+			t.Fatal("unauthorized request reached statistics retrieval")
+			return nil, nil
+		}
 		_, err := useCase.Execute(ctx, GetAnalyticsRequest{
 			ShortCode:   "abc123",
 			RequestedBy: "user2", // Different user
 		})
 
-		if !errors.Is(err, url.ErrUnauthorizedDeletion) {
-			t.Errorf("expected ErrUnauthorizedDeletion, got %v", err)
+		if !errors.Is(err, url.ErrUnauthorizedAnalytics) {
+			t.Errorf("expected ErrUnauthorizedAnalytics, got %v", err)
 		}
 	})
 

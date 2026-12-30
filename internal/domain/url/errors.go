@@ -36,4 +36,7 @@ var (
 
 	// ErrUnauthorizedDeletion is returned when a user attempts to delete a URL they didn't create
 	ErrUnauthorizedDeletion = errors.New("unauthorized: you can only delete URLs you created")
+
+	// ErrUnauthorizedAnalytics indicates an analytics request for another user’s URL.
+	ErrUnauthorizedAnalytics = errors.New("unauthorized: you can only view analytics for URLs you created")
 )

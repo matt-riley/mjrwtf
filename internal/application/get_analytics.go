@@ -62,7 +62,7 @@ func (uc *GetAnalyticsUseCase) Execute(ctx context.Context, req GetAnalyticsRequ
 
 	// Verify ownership - only the creator can view analytics
 	if foundURL.CreatedBy != req.RequestedBy {
-		return nil, url.ErrUnauthorizedDeletion
+		return nil, url.ErrUnauthorizedAnalytics
 	}
 
 	// Check if time range is specified
