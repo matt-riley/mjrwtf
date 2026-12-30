@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 )
@@ -39,14 +40,24 @@ func composeConfig(t *testing.T, settings string) (*Config, error) {
 	var project struct {
 		Services map[string]struct{ Environment map[string]*string }
 	}
-	if err := json.Unmarshal(raw, &project); err != nil {
+	if err = json.Unmarshal(raw, &project); err != nil {
 		t.Fatal(err)
+	}
+	sample, err := os.ReadFile("../../../.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, match := range regexp.MustCompile(`(?m)^(?:# )?([A-Z_]+)=`).FindAllSubmatch(sample, -1) {
+		key := string(match[1])
+		if _, ok := project.Services["mjrwtf"].Environment[key]; !ok {
+			t.Errorf("Compose omits %s", key)
+		}
 	}
 	for key, value := range project.Services["mjrwtf"].Environment {
 		if value == nil {
 			t.Setenv(key, "")
-			if err := os.Unsetenv(key); err != nil {
-				t.Fatal(err)
+			if unsetErr := os.Unsetenv(key); unsetErr != nil {
+				t.Fatal(unsetErr)
 			}
 		} else {
 			t.Setenv(key, *value)
@@ -104,5 +115,18 @@ func TestComposeTuning(t *testing.T) {
 		if cfg.RedirectClickWorkers != tc.workers || cfg.RedirectClickQueueSize != tc.queue || cfg.DBTimeout.String() != tc.timeout || cfg.URLStatusCheckerPollInterval.String() != tc.poll {
 			t.Errorf("unexpected tuning for %q", tc.settings)
 		}
+	}
+}
+
+func TestComposeSecurity(t *testing.T) {
+	cfg, err := composeConfig(t, "AUTH_TOKEN=test\nSECURE_COOKIES=true\nMETRICS_AUTH_ENABLED=true\nENABLE_HSTS=true\nSERVER_PORT=9090\nDATABASE_URL=host.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SecureCookies || !cfg.MetricsAuthEnabled || !cfg.EnableHSTS {
+		t.Fatal("missing security settings")
+	}
+	if cfg.ServerPort != 8080 || cfg.DatabaseURL != "/app/data/database.db" {
+		t.Fatal("container overrides lost")
 	}
 }

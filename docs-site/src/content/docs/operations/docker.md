@@ -199,6 +199,8 @@ lsof -i :8080
 
 ## Environment Variables
 
+Compose forwards the server settings listed in `.env.example` from the shell or project `.env` file. Shell values take precedence. Compose fixes `DATABASE_URL` at `/app/data/database.db` and `SERVER_PORT` at 8080. Use `HOST_PORT` to change the published port.
+
 Compose forwards DB_TIMEOUT, REDIRECT_CLICK_WORKERS, REDIRECT_CLICK_QUEUE_SIZE and all URL_STATUS_CHECKER_* settings. Leave the queue size unset to use twice the worker count.
 
 See `.env.example` for all available environment variables:

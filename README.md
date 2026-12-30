@@ -29,6 +29,7 @@ cd mjrwtf
 # 1. Copy and configure environment variables
 cp .env.example .env
 # Edit .env and set AUTH_TOKENS (preferred) or AUTH_TOKEN (legacy, leave AUTH_TOKENS unset)
+# Compose forwards the settings in .env.example and fixes the container database path and port.
 
 # For remote access set BASE_URL=https://sho.rt to your public origin.
 # Otherwise Compose uses http://localhost on HOST_PORT (default 8080).
