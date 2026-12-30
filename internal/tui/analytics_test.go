@@ -36,7 +36,7 @@ func TestGetAnalyticsCmd(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	raw := getAnalyticsCmd(tui_config.Config{BaseURL: srv.URL, Token: "t"}, "abc123", &start, &end)()
+	raw := getAnalyticsCmd(tui_config.Config{BaseURL: srv.URL, Token: "t"}, "abc123", &start, &end, 0)()
 	msg, ok := raw.(getAnalyticsMsg)
 	if !ok {
 		t.Fatalf("expected getAnalyticsMsg, got %T", raw)
