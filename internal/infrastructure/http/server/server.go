@@ -10,10 +10,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
+	"github.com/matt-riley/mjrwtf/internal/adapters/geolocation"
 	"github.com/matt-riley/mjrwtf/internal/adapters/notification"
 	"github.com/matt-riley/mjrwtf/internal/adapters/repository"
 	"github.com/matt-riley/mjrwtf/internal/application"
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
+	geo "github.com/matt-riley/mjrwtf/internal/domain/geolocation"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/config"
@@ -46,6 +48,7 @@ type Server struct {
 	db               *sql.DB
 	logger           zerolog.Logger
 	metrics          *metrics.Metrics
+	geoIP            geo.LookupService
 	sessionStore     *session.Store
 	rateLimiters     []*middleware.RateLimiterMiddleware
 	redirectUseCase  *application.RedirectURLUseCase
@@ -164,9 +167,11 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 
 	// Setup routes
 	if err := server.setupRoutes(); err != nil {
+		if shutdownErr := server.Shutdown(context.Background()); shutdownErr != nil {
+			logger.Error().Err(shutdownErr).Msg("cleanup after server setup failed")
+		}
 		return nil, err
 	}
-
 	return server, nil
 }
 
@@ -268,6 +273,13 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 		return nil, fmt.Errorf("failed to create URL generator: %w", err)
 	}
 
+	if s.config.GeoIPEnabled {
+		s.geoIP, err = geolocation.NewGeoIP2Service(s.config.GeoIPDatabase)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open GeoIP database: %w", err)
+		}
+	}
+
 	// Initialize use cases
 	createUseCase := application.NewCreateURLUseCase(generator, s.config.BaseURL)
 	listUseCase := application.NewListURLsUseCase(urlRepo, clickRepo)
@@ -295,7 +307,7 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	// Initialize handlers
 	urlHandler := handlers.NewURLHandler(createUseCase, listUseCase, deleteUseCase)
 	analyticsHandler := handlers.NewAnalyticsHandler(getAnalyticsUseCase)
-	redirectHandler := handlers.NewRedirectHandler(s.redirectUseCase)
+	redirectHandler := handlers.NewRedirectHandler(s.redirectUseCase).WithGeolocation(s.geoIP)
 	pageHandler := handlers.NewPageHandler(createUseCase, listUseCase, s.config.ActiveAuthTokens(), s.sessionStore, s.config.SecureCookies)
 
 	return &routeHandlers{
@@ -407,6 +419,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.bgCancel()
 	}
 	httpErr := s.httpServer.Shutdown(ctx)
+	if s.geoIP != nil {
+		if err := s.geoIP.Close(); err != nil {
+			s.logger.Error().Err(err).Msg("failed to close GeoIP database")
+		}
+	}
 	var checkerDone chan struct{}
 	if s.urlStatusChecker != nil {
 		checkerDone = make(chan struct{})
