@@ -1,7 +1,10 @@
 services:
   mjrwtf:
-    build: .
-    image: mjrwtf:latest
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+    image: ${IMAGE:-mjrwtf:latest}
     container_name: ${CONTAINER_NAME:-mjrwtf}
     ports:
       - "${HOST_PORT:-8080}:8080"
@@ -54,6 +57,7 @@ services:
       - TAILSCALE_CONTROL_URL
     volumes:
       - ${DATA_DIR:-./data}:/app/data
+    stop_grace_period: 35s
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]

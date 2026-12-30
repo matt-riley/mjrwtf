@@ -37,6 +37,8 @@ cp .env.example .env
 
 # 2. Create a persistent data directory (SQLite database will live here)
 mkdir -p data
+# Linux only, if UID 1000 lacks write access
+sudo chown 1000:1000 data
 
 # 3. Start the server (Docker Compose runs migrations automatically on startup via docker-entrypoint.sh)
 make docker-compose-up
@@ -47,13 +49,15 @@ curl http://localhost:8080/health
 
 Visit `http://localhost:8080` to access the web dashboard.
 
+For upgrades, follow the [backup and restore steps](https://docs.mjr.wtf/operations/docker/#upgrade-and-restore). The Compose target rebuilds the image and logs its version at startup.
+
 ### Checking existing SQLite databases
 
 The server enforces foreign keys on each connection. This protects future deletions.
 To check an existing database without modifying it, substitute its path below.
 
 ```sh
-sqlite3 -readonly ./data/mjrwtf.db 'PRAGMA foreign_key_check;'
+sqlite3 -readonly ./data/database.db 'PRAGMA foreign_key_check;'
 ```
 
 An empty result indicates no foreign key violations. Each reported row identifies

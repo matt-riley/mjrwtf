@@ -13,21 +13,21 @@ COPY go.mod go.sum ./
 # Download dependencies
 RUN go mod download
 
-# Copy source code
-COPY . .
-
 # Generate templ templates
 # Pin to specific version to ensure reproducible builds and reduce supply chain risk
-RUN go install github.com/a-h/templ/cmd/templ@v0.3.1100 && \
-    templ generate
+RUN go install github.com/a-h/templ/cmd/templ@v0.3.1100
+COPY cmd/ cmd/
+COPY internal/ internal/
+RUN templ generate
 
 # Build the server binary
 # CGO_ENABLED=1 is required for go-sqlite3
 # TARGETOS and TARGETARCH are automatically set by buildx for multi-arch builds
 ARG TARGETOS
 ARG TARGETARCH
-RUN CGO_ENABLED=1 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -a -installsuffix cgo -o server ./cmd/server && \
-    CGO_ENABLED=1 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -a -installsuffix cgo -o migrate ./cmd/migrate
+ARG VERSION=dev
+RUN CGO_ENABLED=1 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -ldflags "-X main.version=${VERSION}" -o server ./cmd/server && \
+    CGO_ENABLED=1 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} go build -o migrate ./cmd/migrate
 
 # Runtime stage
 FROM alpine:latest

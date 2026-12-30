@@ -20,6 +20,8 @@ cd mjrwtf
 cp .env.example .env
 # Edit .env and set AUTH_TOKENS (preferred) or AUTH_TOKEN (legacy)
 mkdir -p data
+# Linux only, if UID 1000 lacks write access
+sudo chown 1000:1000 data
 make docker-compose-up
 curl http://localhost:8080/health
 ```

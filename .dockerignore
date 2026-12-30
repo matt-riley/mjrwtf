@@ -1,40 +1,17 @@
-# Git files
-.git
-.gitignore
-.github
-
-# Documentation
-README.md
-CONTRIBUTING.md
-docs/
-
-# Build artifacts
-bin/
-*.test
-*.out
-
-# Environment files
-.env
-.env.local
-.env.example
-
-# Database files
-*.db
-test_database.db
-
-# IDE files
-.vscode
-.idea
-*.swp
-*.swo
-*~
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Go workspace
-go.work
-
-# Generated files
-*_templ.go
+# Only source and build inputs belong in the context. In particular, never
+# traverse operator data, local configuration or a custom top-level mount.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!docker-entrypoint.sh
+**/node_modules
+**/.env*
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
+**/*_templ.go
