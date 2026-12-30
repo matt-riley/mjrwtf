@@ -11,9 +11,11 @@ import (
 
 // MockRepository is a mock implementation of Repository for testing
 type MockRepository struct {
-	urls      map[string]*URL
-	createErr error
-	findErr   error
+	urls           map[string]*URL
+	createErr      error
+	createAttempts int
+	failFirst      bool
+	findErr        error
 }
 
 func NewMockRepository() *MockRepository {
@@ -23,6 +25,10 @@ func NewMockRepository() *MockRepository {
 }
 
 func (m *MockRepository) Create(ctx context.Context, url *URL) error {
+	m.createAttempts++
+	if m.failFirst && m.createAttempts == 1 {
+		return ErrDuplicateShortCode
+	}
 	if m.createErr != nil {
 		return m.createErr
 	}
@@ -276,38 +282,22 @@ func TestGenerator_GenerateUniqueShortCode(t *testing.T) {
 
 	t.Run("collision resolved on retry", func(t *testing.T) {
 		repo := NewMockRepository()
+		repo.urls["abc"] = &URL{ShortCode: "abc"}
+		codes := []string{"abc", "def"}
+		attempts := 0
 		gen, err := NewGenerator(repo, GeneratorConfig{
-			CodeLength: 3, // Use shorter code to increase collision probability
-			MaxRetries: 5,
+			CodeLength: 3, MaxRetries: 5,
+			Candidate: func() (string, error) {
+				attempts++
+				return codes[attempts-1], nil
+			},
 		})
 		if err != nil {
-			t.Fatalf("NewGenerator() error = %v", err)
+			t.Fatal(err)
 		}
-
-		// Pre-populate repository with some codes to simulate collisions
-		existingCodes := []string{"abc", "def", "ghi", "jkl", "mno"}
-		for _, code := range existingCodes {
-			u, urlErr := NewURL(code, "https://example.com", "system")
-			if urlErr != nil {
-				t.Fatalf("NewURL() error = %v", urlErr)
-			}
-			if createErr := repo.Create(context.Background(), u); createErr != nil {
-				t.Fatalf("Create() error = %v", createErr)
-			}
-		}
-
-		// Try to generate unique code - should succeed after some retries
 		code, err := gen.GenerateUniqueShortCode(context.Background())
-		if err != nil {
-			t.Errorf("GenerateUniqueShortCode() error = %v", err)
-			return
-		}
-
-		// Verify generated code is not in existing codes
-		for _, existingCode := range existingCodes {
-			if code == existingCode {
-				t.Errorf("GenerateUniqueShortCode() generated existing code: %s", code)
-			}
+		if err != nil || attempts != 2 || code != "def" {
+			t.Fatalf("code=%q attempts=%d err=%v", code, attempts, err)
 		}
 	})
 
@@ -629,5 +619,40 @@ func BenchmarkGenerator_ShortenURL(b *testing.B) {
 		if err != nil {
 			b.Fatalf("ShortenURL() error = %v", err)
 		}
+	}
+}
+
+func TestGenerator_InsertRetries(t *testing.T) {
+	storageErr := errors.New("storage failed")
+	for _, tc := range []struct {
+		name     string
+		first    bool
+		err      error
+		wantErr  error
+		attempts int
+	}{
+		{"retry", true, nil, nil, 2},
+		{"exhaustion", false, ErrDuplicateShortCode, ErrMaxRetriesExceeded, 3},
+		{"storage error", false, storageErr, storageErr, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := NewMockRepository()
+			repo.failFirst = tc.first
+			repo.createErr = tc.err
+			cfg := DefaultGeneratorConfig()
+			codes := []string{"abc123", "abc456", "abc789"}
+			cfg.Candidate = func() (string, error) { return codes[repo.createAttempts], nil }
+			gen, err := NewGenerator(repo, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, err := gen.ShortenURL(context.Background(), "https://example.com", "user")
+			if !errors.Is(err, tc.wantErr) || repo.createAttempts != tc.attempts {
+				t.Fatalf("err=%v attempts=%d", err, repo.createAttempts)
+			}
+			if tc.wantErr == nil && (u == nil || repo.urls[u.ShortCode] != u) {
+				t.Fatal("missing stored URL")
+			}
+		})
 	}
 }
