@@ -64,6 +64,22 @@ func New(baseURL string, opts ...Option) (*Client, error) {
 	for _, opt := range opts {
 		opt(c)
 	}
+	// Keep the caller's client and redirect policy intact for read requests.
+	transport := *c.httpClient
+	checkRedirect := transport.CheckRedirect
+	transport.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if via[0].Method != http.MethodGet {
+			return fmt.Errorf("API redirected to %s, update the base URL", next.URL.Redacted())
+		}
+		if checkRedirect != nil {
+			return checkRedirect(next, via)
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		return nil
+	}
+	c.httpClient = &transport
 	return c, nil
 }
 

@@ -30,6 +30,8 @@ mjr tui
 
 ## Configuration
 
+Run `mjr tui --help` to list the available flags.
+
 Configuration precedence:
 
 1. Flags
@@ -73,8 +75,9 @@ token: token-current
 From the URL list (default screen):
 
 - **List / refresh**: start the app; press `r` to refresh
-- **Create**: press `c`, fill the form, submit
-- **Analytics**: select a URL then press `a`
+- **Create**: press `c`, type or paste the full URL, then press `Enter`
+- **Filter**: press `/`, type or paste a query, then press `Enter` to filter the current page
+- **Analytics**: select a URL then press `a`. The date section shows the latest 60 days with clicks.
 - **Delete**: select a URL, press `d`, then confirm with `Enter`/`y`
 
 ## Security notes
@@ -84,6 +87,7 @@ From the URL list (default screen):
 
 ## Troubleshooting
 
+- **Redirect on create or delete**: set `MJR_BASE_URL` to the final API address, including `https://` when required. Listing can follow redirects. Create and delete stop at the first redirect.
 - **401 Unauthorized**: ensure your token matches one of the server's configured `AUTH_TOKENS`/`AUTH_TOKEN`.
 - **429 Too Many Requests**: you hit the API rate limit; wait for `Retry-After` and/or refresh less frequently.
 
@@ -212,7 +216,7 @@ Key idea: deletion is always a **two-step** interaction — `d` opens the confir
 
 - While an API call is in flight, show a spinner and keep the UI responsive.
 - Errors should appear as a transient toast in the status bar/footer.
-- Startup config warnings should also be shown as a toast.
+- Create and delete confirmations and startup config warnings stay in the status bar after a successful automatic reload. The next key press clears or replaces the message.
 
 ### Config warning toast
 

@@ -13,7 +13,7 @@ A simple URL shortener written in Go with SQLite storage, built for speed and ea
 - **Fast & Lightweight** - Minimal dependencies, SQLite database, sub-millisecond redirects
 - **RESTful API** - OpenAPI 3.0 documented HTTP API with Bearer token authentication
 - **Web Dashboard** - Modern UI for managing URLs with session-based authentication
-- **Terminal UI** - Interactive TUI for command-line enthusiasts
+- **Terminal UI** - Run `mjr tui --help` for options. Set `MJR_BASE_URL` to the final API address so create and delete requests avoid redirects.
 - **Click Analytics** - Track clicks with timestamps, user agents, referrers, and optional GeoIP
 - **URL Health Checks** - Optional periodic checks for dead links with opt-in Wayback Machine lookups
 - **Rate Limiting** - Redirects, API requests and form submissions use the direct peer IP. Clients behind a proxy share its budget. See [security settings](SECURITY.md) for limits, Tailscale browser restrictions and background status checks.

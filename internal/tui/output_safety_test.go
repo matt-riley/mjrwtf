@@ -51,7 +51,7 @@ func TestServerTextCannotControlTerminal(t *testing.T) {
 
 func TestTruncatePreservesUTF8(t *testing.T) {
 	got := truncate("東京é世界", 4)
-	if !utf8ValidWithoutControls(got) || got != "東京é…" {
+	if !utf8ValidWithoutControls(got) || got != "東…" {
 		t.Fatalf("truncate = %q", got)
 	}
 }

@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/matt-riley/mjrwtf/internal/tui/tui_config"
@@ -23,6 +25,12 @@ func Run(args []string) error {
 	flagToken := fs.String("token", "", "API bearer token")
 
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fs.SetOutput(os.Stdout)
+			fmt.Fprintln(fs.Output(), "Usage: mjr tui [--base-url URL] [--token TOKEN]")
+			fs.PrintDefaults()
+			return nil
+		}
 		return fmt.Errorf("parse flags: %w", err)
 	}
 
