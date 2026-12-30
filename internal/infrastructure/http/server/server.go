@@ -399,8 +399,10 @@ func (s *Server) setupAPIRoutes(urlHandler *handlers.URLHandler, analyticsHandle
 	// API routes with authentication
 	s.router.Route("/api", func(r chi.Router) {
 		r.Use(middleware.NoStore, apiRateLimiter.Middleware)
+		r.NotFound(handlers.APINotFound)
 
 		r.Route("/urls", func(r chi.Router) {
+			r.MethodNotAllowed(handlers.APIMethodNotAllowed(r))
 			// Apply auth middleware based on mode (presence of Tailscale server is the source of truth)
 			if s.tailscaleServer != nil {
 				// Tailscale mode: use WhoIs auth

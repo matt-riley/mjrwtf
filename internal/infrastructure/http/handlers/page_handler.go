@@ -96,7 +96,7 @@ func (h *PageHandler) CreatePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Method not allowed
+	w.Header().Set("Allow", "GET, HEAD, POST")
 	w.WriteHeader(http.StatusMethodNotAllowed)
 }
 
@@ -327,7 +327,7 @@ func (h *PageHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Method not allowed
+	w.Header().Set("Allow", "GET, HEAD, POST")
 	w.WriteHeader(http.StatusMethodNotAllowed)
 }
 

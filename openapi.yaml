@@ -74,6 +74,8 @@ paths:
                     original_url: "https://example.com/very/long/url/path"
         '400':
           $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -159,6 +161,8 @@ paths:
                     offset: 0
         '400':
           $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -193,6 +197,8 @@ paths:
           description: URL successfully deleted
         '400':
           $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -290,6 +296,8 @@ paths:
                     end_time: "2025-11-22T23:59:59Z"
         '400':
           $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -650,7 +658,10 @@ components:
             invalid_url:
               summary: Invalid URL format
               value:
-                error: "original URL must be a valid http or https URL"
+                error: "URL scheme must be http or https"
+            malformed_url:
+              value:
+                error: "invalid original URL format"
             missing_field:
               summary: Missing required field
               value:
@@ -660,7 +671,27 @@ components:
               value:
                 error: "start_time must be strictly before end_time (equality not allowed)"
 
+    MethodNotAllowed:
+      description: Unsupported method for this API path
+      headers:
+        Allow:
+          schema:
+            type: string
+          example: GET, HEAD, POST
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: "method not allowed"
+
     Unauthorized:
+      headers:
+        WWW-Authenticate:
+          description: Challenge for bearer authentication failures
+          schema:
+            type: string
+          example: Bearer
       description: Unauthorized - missing or invalid authentication token
       content:
         application/json:
@@ -713,7 +744,7 @@ components:
             unauthorized_deletion:
               summary: Attempting to delete another user's URL
               value:
-                error: "unauthorized to delete this URL"
+                error: "unauthorized: you can only delete URLs you created"
 
     NotFound:
       description: Not found - resource does not exist
@@ -722,10 +753,13 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
           examples:
+            unknown_route:
+              value:
+                error: "API route not found"
             url_not_found:
               summary: Short code not found
               value:
-                error: "URL not found"
+                error: "url not found"
 
     Conflict:
       description: Conflict - resource already exists

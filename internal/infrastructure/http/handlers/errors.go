@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 )
 
@@ -39,32 +40,58 @@ func respondError(w http.ResponseWriter, message string, statusCode int) {
 	respondJSON(w, ErrorResponse{Error: message}, statusCode)
 }
 
+// APINotFound keeps unmatched routes in the same envelope as handler errors.
+func APINotFound(w http.ResponseWriter, _ *http.Request) {
+	respondError(w, "API route not found", http.StatusNotFound)
+}
+
+// APIMethodNotAllowed derives Allow from registered routes, since chi's
+// default responder no longer supplies it when a custom handler is installed.
+func APIMethodNotAllowed(routes chi.Routes) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var allowed []string
+		for _, method := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+			if routes.Match(chi.NewRouteContext(), method, chi.RouteContext(r.Context()).RoutePath) {
+				allowed = append(allowed, method)
+			}
+		}
+		if len(allowed) == 0 {
+			APINotFound(w, r)
+			return
+		}
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		respondError(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
 // handleDomainError maps domain errors to HTTP status codes
 // This is a shared helper function used across handlers to maintain consistent error responses
 func handleDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, url.ErrURLNotFound):
-		respondError(w, err.Error(), http.StatusNotFound)
+		respondError(w, url.ErrURLNotFound.Error(), http.StatusNotFound)
 	case errors.Is(err, url.ErrDuplicateShortCode):
-		respondError(w, err.Error(), http.StatusConflict)
+		respondError(w, url.ErrDuplicateShortCode.Error(), http.StatusConflict)
 	case errors.Is(err, url.ErrInvalidShortCode):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrInvalidShortCode.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrEmptyShortCode):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrEmptyShortCode.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrInvalidOriginalURL):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrInvalidOriginalURL.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrEmptyOriginalURL):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrEmptyOriginalURL.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrInvalidCreatedBy):
-		respondError(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, url.ErrUnauthorizedDeletion), errors.Is(err, url.ErrUnauthorizedAnalytics):
-		respondError(w, err.Error(), http.StatusForbidden)
+		respondError(w, url.ErrInvalidCreatedBy.Error(), http.StatusBadRequest)
+	case errors.Is(err, url.ErrUnauthorizedDeletion):
+		respondError(w, url.ErrUnauthorizedDeletion.Error(), http.StatusForbidden)
+	case errors.Is(err, url.ErrUnauthorizedAnalytics):
+		respondError(w, url.ErrUnauthorizedAnalytics.Error(), http.StatusForbidden)
 	case errors.Is(err, url.ErrMissingURLScheme):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrMissingURLScheme.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrInvalidURLScheme):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrInvalidURLScheme.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrMissingURLHost):
-		respondError(w, err.Error(), http.StatusBadRequest)
+		respondError(w, url.ErrMissingURLHost.Error(), http.StatusBadRequest)
 	default:
 		respondError(w, "internal server error", http.StatusInternalServerError)
 	}

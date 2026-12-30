@@ -24,30 +24,30 @@ func Auth(authTokens []string) func(http.Handler) http.Handler {
 			// Extract Authorization header
 			authHeader := r.Header.Get("Authorization")
 			if authHeader == "" {
-				respondJSONError(w, "Unauthorized: missing authorization header", http.StatusUnauthorized)
+				bearerError(w, "Unauthorized: missing authorization header")
 				return
 			}
 
 			// Check for Bearer token format
 			parts := strings.SplitN(authHeader, " ", 2)
 			if len(parts) != 2 || parts[0] != "Bearer" {
-				respondJSONError(w, "Unauthorized: invalid authorization format", http.StatusUnauthorized)
+				bearerError(w, "Unauthorized: invalid authorization format")
 				return
 			}
 
 			token := parts[1]
 			if token == "" {
-				respondJSONError(w, "Unauthorized: invalid authorization format", http.StatusUnauthorized)
+				bearerError(w, "Unauthorized: invalid authorization format")
 				return
 			}
 
 			match, configured := ValidateTokenConstantTime(token, authTokens)
 			if !configured {
-				respondJSONError(w, "Unauthorized: no valid tokens configured", http.StatusUnauthorized)
+				bearerError(w, "Unauthorized: no valid tokens configured")
 				return
 			}
 			if !match {
-				respondJSONError(w, "Unauthorized: invalid token", http.StatusUnauthorized)
+				bearerError(w, "Unauthorized: invalid token")
 				return
 			}
 
@@ -62,6 +62,11 @@ func Auth(authTokens []string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+func bearerError(w http.ResponseWriter, message string) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	respondJSONError(w, message, http.StatusUnauthorized)
 }
 
 // respondJSONError writes a JSON error response
