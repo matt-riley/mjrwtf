@@ -56,7 +56,7 @@ generate:
 		templ generate; \
 	else \
 		echo "Error: templ not installed. Install with:"; \
-		echo "  go install github.com/a-h/templ/cmd/templ@latest"; \
+		echo "  go install github.com/a-h/templ/cmd/templ@v0.3.1100"; \
 		exit 1; \
 	fi
 	@echo "Code generation complete!"
@@ -150,7 +150,7 @@ templ-generate:
 		templ generate; \
 	else \
 		echo "templ not installed. Install with:"; \
-		echo "  go install github.com/a-h/templ/cmd/templ@latest"; \
+		echo "  go install github.com/a-h/templ/cmd/templ@v0.3.1100"; \
 		exit 1; \
 	fi
 
@@ -160,7 +160,7 @@ templ-watch:
 		templ generate --watch; \
 	else \
 		echo "templ not installed. Install with:"; \
-		echo "  go install github.com/a-h/templ/cmd/templ@latest"; \
+		echo "  go install github.com/a-h/templ/cmd/templ@v0.3.1100"; \
 		exit 1; \
 	fi
 
