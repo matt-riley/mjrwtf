@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ const (
 
 // Server represents the HTTP server
 type Server struct {
+	listen           func(string, string) (net.Listener, error)
 	httpServer       *http.Server
 	router           *chi.Mux
 	config           *config.Config
@@ -132,6 +134,7 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	server := &Server{
+		listen:       net.Listen,
 		router:       r,
 		config:       cfg,
 		db:           db,
@@ -421,12 +424,17 @@ func (s *Server) readyCheckHandler(w http.ResponseWriter, r *http.Request) {
 
 // Start starts the HTTP server
 func (s *Server) Start() error {
+	listener, err := s.listen("tcp", s.httpServer.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+
 	if s.urlStatusChecker != nil {
 		s.urlStatusChecker.Start(s.bgCtx)
 	}
 
 	s.logger.Info().Str("addr", s.httpServer.Addr).Msg("starting HTTP server")
-	return s.httpServer.ListenAndServe()
+	return s.httpServer.Serve(listener)
 }
 
 // Shutdown gracefully shuts down the server

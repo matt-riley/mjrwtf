@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/config"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
 )
 
 // TestMiddlewareExecutionOrder verifies that middleware executes in the correct order
@@ -283,62 +285,80 @@ func TestServer_ConcurrentRequests(t *testing.T) {
 	}
 }
 
-// TestServer_ContextCancellation tests proper context handling during shutdown
 func TestServer_ContextCancellation(t *testing.T) {
-	cfg := &config.Config{
-		ServerPort:     0,
-		BaseURL:        "http://localhost:8080",
-		DatabaseURL:    "test.db",
-		AuthToken:      "test-token",
-		AllowedOrigins: "*",
-	}
-
-	db := setupTestDB(t)
-	defer db.Close()
-
-	srv, err := New(cfg, db, testLogger())
-	if err != nil {
-		t.Fatalf("failed to create server: %v", err)
-	}
-	defer stopFixture(t, srv)
-
-	// Start server with error handling
-	serverErrors := make(chan error, 1)
-	go func() {
-		if err := srv.Start(); err != nil && err != http.ErrServerClosed {
-			serverErrors <- err
-		}
-	}()
-
-	// Wait for server to be ready
-	ready := false
-	for i := 0; i < 50; i++ {
-		time.Sleep(10 * time.Millisecond)
-		addr := srv.httpServer.Addr
-		conn, err := net.Dial("tcp", addr)
-		if err == nil {
-			conn.Close()
-			ready = true
-			break
-		}
-	}
-
-	if !ready {
-		select {
-		case err := <-serverErrors:
-			t.Fatalf("server failed to start: %v", err)
-		default:
-			t.Skip("server not ready for test")
-		}
-	}
-
-	// Create a context with short timeout for shutdown
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
-	defer cancel()
-
-	// Shutdown should complete within timeout
-	if err := srv.Shutdown(ctx); err != nil {
-		t.Errorf("unexpected error during shutdown: %v", err)
+	for _, expire := range []bool{false, true} {
+		t.Run(fmt.Sprintf("expire=%t", expire), func(t *testing.T) {
+			db := setupTestDB(t)
+			defer db.Close()
+			srv, err := New(testConfig(), db, testLogger())
+			require.NoError(t, err)
+			defer stopFixture(t, srv)
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			defer listener.Close()
+			srv.listen = func(string, string) (net.Listener, error) { return listener, nil }
+			entered, release := make(chan struct{}), make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+			srv.router.Get("/hold", func(w http.ResponseWriter, r *http.Request) {
+				close(entered)
+				<-release
+				w.WriteHeader(http.StatusNoContent)
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			serving := make(chan error, 1)
+			go func() { serving <- srv.Start() }()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+listener.Addr().String()+"/hold", nil)
+			require.NoError(t, err)
+			response := make(chan error, 1)
+			go func() {
+				resp, err := http.DefaultClient.Do(req)
+				if err == nil {
+					resp.Body.Close()
+					if resp.StatusCode != http.StatusNoContent {
+						err = fmt.Errorf("status %d", resp.StatusCode)
+					}
+				}
+				response <- err
+			}()
+			select {
+			case <-entered:
+			case err := <-serving:
+				t.Fatalf("startup: %v", err)
+			case err := <-response:
+				t.Fatalf("request ended early: %v", err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			shutdownCtx := ctx
+			if expire {
+				var stop context.CancelFunc
+				shutdownCtx, stop = context.WithTimeout(ctx, 50*time.Millisecond)
+				defer stop()
+			}
+			done := make(chan error, 1)
+			go func() { done <- srv.Shutdown(shutdownCtx) }()
+			select {
+			case err := <-serving:
+				require.ErrorIs(t, err, http.ErrServerClosed)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if expire {
+				require.ErrorIs(t, <-done, context.DeadlineExceeded)
+				unblock()
+			} else {
+				select {
+				case err := <-done:
+					t.Fatalf("shutdown returned with active handler: %v", err)
+				default:
+				}
+				unblock()
+				require.NoError(t, <-done)
+			}
+			require.NoError(t, <-response)
+		})
 	}
 }
 
