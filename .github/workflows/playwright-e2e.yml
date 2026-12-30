@@ -34,7 +34,7 @@ jobs:
           if [ ! -x "$(go env GOPATH)/bin/templ" ]; then
             go install github.com/a-h/templ/cmd/templ@v0.3.1100
           fi
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Install sqlc
         run: |
@@ -47,7 +47,7 @@ jobs:
             tar -xz -C /tmp -f /tmp/sqlc.tar.gz
             mv /tmp/sqlc "$HOME/.local/bin/sqlc"
           fi
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           sqlc version
 
       - name: Generate templ templates
@@ -87,6 +87,12 @@ jobs:
       - name: Run Playwright tests
         working-directory: e2e
         run: npm test
+
+      - name: Check migration fallback without a prebuilt CLI
+        working-directory: e2e
+        run: |
+          mv ../bin/migrate "$RUNNER_TEMP/migrate"
+          npm test -- --grep 'submitting /create'
 
       - name: Upload Playwright artifacts
         if: ${{ failure() && !cancelled() }}
