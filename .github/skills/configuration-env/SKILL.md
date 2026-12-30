@@ -13,14 +13,14 @@ allowed-tools: Bash(git:*) Bash(make:*) Bash(go:*) Read
 ## Primary references
 
 - `.env.example` (template)
-- README “Configuration” + “Authentication”
+- `docs-site/src/content/docs/getting-started/configuration.md` and `SECURITY.md`
 
 ## Core variables
 
 - `DATABASE_URL` (required): SQLite database file path (e.g. `./database.db`)
 - `AUTH_TOKENS` (recommended): comma-separated bearer tokens
 - `AUTH_TOKEN` (legacy): single bearer token
-- `BASE_URL` (recommended): base URL used when constructing short links
+- `BASE_URL` (recommended): public HTTP(S) origin with no path prefix, credentials, query or fragment
 
 ## Security-sensitive settings
 

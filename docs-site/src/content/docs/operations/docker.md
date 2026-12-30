@@ -50,7 +50,7 @@ All images support both `linux/amd64` and `linux/arm64` architectures.
 The project includes a multi-stage Dockerfile that:
 - Uses `golang:1.27-alpine` for building (with CGO support for SQLite)
 - Uses `alpine:latest` for the runtime image
-- Creates a minimal, secure container (~20-30MB without GeoIP database)
+- Copies the server, migrator and entrypoint into the runtime image
 - Runs as a non-root user for security
 - Includes health checks
 
@@ -289,11 +289,7 @@ The health check configuration:
 
 ## Image Size
 
-Expected image sizes:
-- **Without GeoIP database:** ~20-30MB
-- **With GeoIP database:** ~30-80MB (depending on database size)
-
-Check image size:
+Size varies by release and platform. A mounted GeoIP database uses separate storage. To check the local image size, run this command.
 
 ```bash
 docker images mjrwtf

@@ -17,31 +17,22 @@ allowed-tools: Bash(git:*) Bash(make:*) Bash(go:*) Bash(docker:*) Read
 
 ## CI overview (local equivalents)
 
-The CI workflow enforces:
-
-- generated code is up to date (templ + sqlc)
-- gofmt formatting
-- go vet
-- go test
-
-Local one-liners:
+CI checks generated sqlc, templ and Tailwind files, module tidiness, formatting, lint, Go race tests, browser tests, OpenAPI and container startup. Run from the repository root with Node.js, npm and the pinned Go tools available.
 
 ```bash
-make generate
-make fmt
-make vet
-make test
+make check
+go mod tidy -diff
+go test -race ./...
+bash scripts/test-release-images.sh
+make docker-build
+sh scripts/test-image-health.sh
 ```
 
 ## Docker image publishing
 
-Workflow: `.github/workflows/docker-publish.yml`
+After a successful main push check, Release Please passes a newly published Git tag (`mjrwtf-vX.Y.Z`) to `.github/workflows/goreleaser.yml`. To retry an existing release, dispatch **Release artifacts** on main with the published tag. The tagged commit must have successful main CI.
 
-- Runs on GitHub Release publish (and manually via workflow_dispatch)
-- Publishes to GHCR with tags:
-  - semver `vX.Y.Z`
-  - `X.Y`, `X`
-  - `latest` on release
+The reusable `.github/workflows/docker-publish.yml` builds the exact GHCR tag `X.Y.Z`. After both architectures pass health checks, a serialized job checks the latest release again before moving `X.Y`, `X` and `latest`. Rebuilding an older release changes only the exact tag.
 
 ## Suggested pre-release checklist
 

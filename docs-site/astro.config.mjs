@@ -8,6 +8,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'mjr.wtf',
+			routeMiddleware: "./src/routeMiddleware.ts",
 			description: 'Documentation for the mjr.wtf URL shortener.',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/matt-riley/mjrwtf' }],
 			sidebar: [
