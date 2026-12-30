@@ -435,9 +435,35 @@ func TestSQLiteClickRepository_Top10ReferrersLimit(t *testing.T) {
 			}
 		}
 
+		// A click without a referrer contributes to the total only.
+		direct, err := click.NewClick(u.ID, "", "US", "Mozilla/5.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = clickRepo.Record(context.Background(), direct); err != nil {
+			t.Fatal(err)
+		}
+		ranged, err := clickRepo.GetStatsByURLAndTimeRange(context.Background(), u.ID, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		total := int64(0)
+		for _, count := range ranged.ByReferrer {
+			total += count
+		}
+		if len(ranged.ByReferrer) != 10 || total >= ranged.TotalCount {
+			t.Errorf("ranged referrers = %v, total = %d, clicks = %d", ranged.ByReferrer, total, ranged.TotalCount)
+		}
 		stats, err := clickRepo.GetStatsByURL(context.Background(), u.ID)
 		if err != nil {
-			t.Fatalf("GetStatsByURL() error = %v", err)
+			t.Fatal(err)
+		}
+		total = 0
+		for _, count := range stats.ByReferrer {
+			total += count
+		}
+		if total >= stats.TotalCount {
+			t.Errorf("referrer total %d should be below click count %d", total, stats.TotalCount)
 		}
 
 		// Should only return top 10 referrers
