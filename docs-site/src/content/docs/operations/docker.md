@@ -15,12 +15,15 @@ with `sudo chown 1000:1000 ./data` before starting the container.
 
 ```bash
 mkdir -p ./data
+# Linux only, if UID 1000 lacks write access
+sudo chown 1000:1000 ./data
 
 # Pull the latest version
 docker pull ghcr.io/matt-riley/mjrwtf:latest
 
 # Run with environment file
 docker run -d \
+  --stop-timeout 35 \
   --name mjrwtf \
   -p 8080:8080 \
   --env-file .env \
@@ -63,8 +66,6 @@ To rebuild an existing published release, run **Actions â†’ Release artifacts â†
 # Pull a specific version
 docker pull ghcr.io/matt-riley/mjrwtf:1.0.0
 
-mkdir -p ./data
-
 # Pull the latest version
 docker pull ghcr.io/matt-riley/mjrwtf:latest
 
@@ -79,7 +80,7 @@ docker tag ghcr.io/matt-riley/mjrwtf:latest mjrwtf:latest
 docker build -t mjrwtf:latest .
 
 # Build with a specific tag
-docker build -t mjrwtf:1.0.0 .
+docker build --build-arg VERSION=1.0.0 -t mjrwtf:1.0.0 .
 ```
 
 The build process:
@@ -91,10 +92,15 @@ The build process:
 
 ## Running the Container
 
+Prepare `./data` as in the quick start. On Linux, grant UID 1000 write access with
+`sudo chown 1000:1000 ./data` if needed. These commands give Docker 35 seconds to
+stop the service, allowing the server up to 30 seconds to drain requests and clicks.
+
 ### Basic Usage
 
 ```bash
 docker run -d \
+  --stop-timeout 35 \
   --name mjrwtf \
   -p 8080:8080 \
   -v ./data:/app/data \
@@ -109,6 +115,7 @@ Create a `.env` file (copy from `.env.example`):
 
 ```bash
 docker run -d \
+  --stop-timeout 35 \
   --name mjrwtf \
   -p 8080:8080 \
   --env-file .env \
@@ -121,6 +128,7 @@ docker run -d \
 
 ```bash
 docker run -d \
+  --stop-timeout 35 \
   --name mjrwtf \
   -p 8080:8080 \
   -v ./data:/app/data \
@@ -133,6 +141,7 @@ docker run -d \
 
 ```bash
 docker run -d \
+  --stop-timeout 35 \
   --name mjrwtf \
   -p 8080:8080 \
   -v ./data:/app/data \
@@ -157,6 +166,8 @@ cp .env.example .env
 
 # 2. Prepare a persistent data directory
 mkdir -p data
+# Linux only, if UID 1000 lacks write access
+sudo chown 1000:1000 data
 
 # 3. Start the server (Docker Compose runs migrations automatically on startup via docker-entrypoint.sh)
 make docker-compose-up
@@ -173,6 +184,49 @@ make docker-compose-down
 ```
 
 **Note:** The container uses `/app/data/database.db`; the bind mount maps that to `./data/database.db` on the host.
+
+### Upgrade and restore
+
+Run these commands from the Compose project directory. Keep the same `.env` and
+data directory throughout. If you set `DATA_DIR`, substitute that path for `./data`.
+Stop every writer before copying the directory so the backup includes any SQLite WAL files.
+
+```bash
+docker compose stop
+previous=$(git rev-parse HEAD)
+backup=$(mktemp -d ../mjrwtf-backup.XXXXXXXX)
+cp -a ./data "$backup/data"
+sqlite3 "$backup/data/database.db" 'PRAGMA integrity_check;'
+echo "$previous $backup"
+```
+
+Continue only if the integrity check prints `ok`. Record the backup path and the
+current revision from `git rev-parse HEAD`. Then upgrade and check the startup log.
+
+```bash
+git pull --ff-only
+make docker-compose-up
+docker compose logs --tail=100 mjrwtf | grep 'configuration loaded'
+curl -fsS http://localhost:8080/ready
+```
+
+The Make target rebuilds the image and runs pending migrations on startup.
+The logged `version` defaults to the short Git revision. Set `VERSION` to override
+it. A direct Docker build defaults to `dev` unless you pass `--build-arg VERSION=...`.
+
+To restore, stop the service, return to the recorded revision and replace the
+entire data directory. Keep the upgraded copy separate so stale WAL files cannot
+mix with the backup. Set `previous` and `backup` to the recorded values if using a new shell.
+
+```bash
+docker compose stop
+git switch --detach "$previous"
+mv ./data "$(mktemp -d ../mjrwtf-upgraded.XXXXXXXX)/data"
+cp -a "$backup/data" ./data
+# Older Make targets may reuse the upgraded image.
+docker compose up -d --build
+curl -fsS http://localhost:8080/ready
+```
 
 ### Troubleshooting
 
@@ -283,7 +337,8 @@ docker logs mjrwtf
 
 ```bash
 # Use a different port
-docker run -p 9090:8080 mjrwtf:latest
+docker run --stop-timeout 35 -p 9090:8080 --env-file .env \
+  -v ./data:/app/data -e DATABASE_URL=/app/data/database.db mjrwtf:latest
 ```
 
 ### Database Migrations
@@ -295,7 +350,7 @@ Ensure `DATABASE_URL` points to a writable SQLite file (for example `/app/data/d
 Only the server command runs automatic migrations. Command overrides such as `./migrate status` and `./migrate down` run directly, without applying pending upgrades first. To apply migrations explicitly:
 
 ```bash
-docker run --rm \
+docker run --rm --stop-timeout 35 \
   -v ./data:/app/data \
   -e DATABASE_URL=/app/data/database.db \
   mjrwtf:latest ./migrate up
@@ -317,10 +372,13 @@ For production:
 6. Use secrets management (Docker secrets, Kubernetes secrets, etc.)
 7. Run behind a reverse proxy (nginx, Traefik, etc.)
 
+Prepare the dedicated directory with `sudo mkdir -p /srv/mjrwtf` and, on Linux, `sudo chown 1000:1000 /srv/mjrwtf`.
+
 Example production run:
 
 ```bash
 docker run -d \
+  --stop-timeout 35 \
   --name mjrwtf \
   --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \

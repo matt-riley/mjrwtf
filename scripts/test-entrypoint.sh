@@ -31,3 +31,11 @@ if DATABASE_URL="$dir" sh docker-entrypoint.sh ./server; then
     exit 1
 fi
 test ! -f started
+
+if DATABASE_URL="$dir/missing/db.sqlite?mode=rwc" sh docker-entrypoint.sh ./server 2>error; then
+    echo "Expected unwritable database directory" >&2
+    exit 1
+fi
+grep -F "$dir/missing" error >/dev/null
+grep -F 'UID 1000' error >/dev/null
+test ! -f started

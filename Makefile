@@ -6,6 +6,12 @@
     validate-openapi \
     docker-build docker-run docker-compose-up docker-compose-down docker-compose-logs docker-compose-ps
 
+export VERSION ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
+IMAGE ?= mjrwtf:latest
+CONTAINER_NAME ?= mjrwtf
+HOST_PORT ?= 8080
+DATA_DIR ?= ./data
+
 # Default target
 help:
 	@echo "Available targets:"
@@ -104,7 +110,7 @@ build: generate build-server build-migrate build-mjr
 
 # Build server binary
 build-server: generate
-	go build -o bin/server ./cmd/server
+	go build -ldflags "-X main.version=$$VERSION" -o bin/server ./cmd/server
 
 # Build migrate tool
 build-migrate: generate
@@ -174,18 +180,22 @@ templ-watch:
 
 # Docker targets
 docker-build:
-	docker build -t mjrwtf:latest .
+	docker build --build-arg VERSION="$$VERSION" -t "$(IMAGE)" .
 
 docker-run:
 	@if [ ! -f .env ]; then \
 		echo "Error: .env file not found. Copy .env.example to .env and configure it."; \
 		exit 1; \
 	fi
+	mkdir -p "$(DATA_DIR)"
 	docker run -d \
-		--name mjrwtf \
-		-p 8080:8080 \
+		--name "$(CONTAINER_NAME)" \
+		--stop-timeout 35 \
+		-p "$(HOST_PORT):8080" \
 		--env-file .env \
-		mjrwtf:latest
+		--mount type=bind,src="$(abspath $(DATA_DIR))",dst=/app/data \
+		-e DATABASE_URL=/app/data/database.db \
+		"$(IMAGE)"
 
 # Docker Compose targets
 docker-compose-up:
@@ -193,7 +203,7 @@ docker-compose-up:
 		echo "Warning: .env file not found. Using defaults from docker-compose.yml"; \
 		echo "For production, copy .env.example to .env and configure it."; \
 	fi
-	docker compose up -d
+	docker compose up -d --build
 
 docker-compose-down:
 	docker compose down

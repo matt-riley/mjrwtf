@@ -27,6 +27,9 @@ The `demo-tui.tape` file is a VHS (Video for the Terminal) script that records a
 3. **Running server** - The tapes assume a live server at `http://localhost:8080` with demo tokens configured
    ```bash
    # The tapes use MJR_TOKEN=demo-token and MJR_TOKEN=empty-token
+   mkdir -p data
+   # Linux only, if UID 1000 lacks write access
+   sudo chown 1000:1000 data
    AUTH_TOKENS=demo-token,empty-token docker compose up -d
 
    # Verify:
@@ -72,6 +75,9 @@ Same as the demo GIF:
 
 ```bash
 # Run server with tokens used by the tapes
+mkdir -p data
+# Linux only, if UID 1000 lacks write access
+sudo chown 1000:1000 data
 AUTH_TOKENS=demo-token,empty-token docker compose up -d
 
 make build-mjr

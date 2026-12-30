@@ -21,7 +21,7 @@ docker compose config --services
 
 ### 1. First run setup (data + auth)
 
-- [ ] Create the persistent data directory: `mkdir -p data`
+- [ ] Create the persistent data directory with `mkdir -p data`. On Linux, if UID 1000 lacks write access, run `sudo chown 1000:1000 data`.
 
 - [ ] Configure auth (at least one of):
   - `AUTH_TOKENS` (preferred; comma-separated)

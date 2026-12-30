@@ -17,7 +17,7 @@ docker compose config --services
 
 ### 1. First run setup (data + auth)
 
-- [ ] Create the persistent data directory: `mkdir -p data`
+- [ ] Create the persistent data directory with `mkdir -p data`. On Linux, if UID 1000 lacks write access, run `sudo chown 1000:1000 data`.
 
 > Tip: you can override the bind-mounted data directory and host port with:
 > - `DATA_DIR=/absolute/path/to/data`

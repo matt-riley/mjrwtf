@@ -12,6 +12,8 @@ builds:
   - id: server
     main: ./cmd/server
     binary: server
+    ldflags:
+      - '-X main.version={{ if index .Env "VERSION" }}{{ .Env.VERSION }}{{ else }}{{ .Version }}{{ end }}'
     goos:
       - linux
     goarch:

@@ -19,6 +19,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
+var version = "dev"
+
 func main() {
 	// Load configuration
 	cfg, err := config.LoadConfig()
@@ -31,6 +33,7 @@ func main() {
 	// Initialize logger with configured level and format
 	logger := logging.New(cfg.LogLevel, cfg.LogFormat)
 	logger.Info().
+		Str("version", version).
 		Str("log_level", cfg.LogLevel).
 		Str("log_format", cfg.LogFormat).
 		Int("port", cfg.ServerPort).
