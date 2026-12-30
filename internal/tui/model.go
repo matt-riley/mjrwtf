@@ -158,7 +158,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyPressMsg:
 		switch msg.String() {
-		case "q", "ctrl+c":
+		case "ctrl+c":
+			return m, tea.Quit
+		case "q":
+			if m.mode == modeCreating || m.mode == modeFiltering || m.mode == modeAnalyticsTimeRange {
+				break
+			}
 			return m, tea.Quit
 		}
 
@@ -339,6 +344,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Batch(m.spinner.Tick, deleteURLCmd(m.cfg, m.deleteConfirmShortCode))
 			}
 
+		case modeFiltering:
+			switch msg.String() {
+			case "esc":
+				m.cancelFilter()
+			case "enter":
+				m.applyFilter()
+				m.status = fmt.Sprintf("Filtered to %d/%d", len(m.filtered), len(m.urls))
+			default:
+				m.filterInput(msg)
+			}
+			return m, nil
+
 		default:
 			switch msg.String() {
 			case "r":
@@ -393,14 +410,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = fmt.Sprintf("Confirm delete: %s", u.ShortCode)
 				return m, nil
 			case "j", "down":
-				if m.mode != modeFiltering {
-					m.cursorDown()
-				}
+				m.cursorDown()
 				return m, nil
 			case "k", "up":
-				if m.mode != modeFiltering {
-					m.cursorUp()
-				}
+				m.cursorUp()
 				return m, nil
 			case "n":
 				return m.nextPage()
@@ -409,22 +422,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "/":
 				m.startFilter()
 				return m, nil
-			case "esc":
-				if m.mode == modeFiltering {
-					m.cancelFilter()
-					return m, nil
-				}
-			case "enter":
-				if m.mode == modeFiltering {
-					m.applyFilter()
-					m.status = fmt.Sprintf("Filtered to %d/%d", len(m.filtered), len(m.urls))
-					return m, nil
-				}
-			default:
-				if m.mode == modeFiltering {
-					m.filterInput(msg)
-					return m, nil
-				}
+
 			}
 		}
 
@@ -765,12 +763,14 @@ func statusStyleForText(status string) lipgloss.Style {
 func (m model) footer() string {
 	hintsLine := "[j/k/↑/↓] move  [n/p] page  [/] filter  [c] create  [d] delete  [a] analytics  [r] refresh  [q] quit"
 	switch m.mode {
+	case modeFiltering:
+		hintsLine = "[enter] apply  [esc] clear  [ctrl+c] quit"
 	case modeCreating:
-		hintsLine = "[enter] submit  [esc] cancel  [q] quit"
+		hintsLine = "[enter] submit  [esc] cancel  [ctrl+c] quit"
 	case modeViewingAnalytics:
 		hintsLine = "[j/k/↑/↓] scroll  [t] time range  [r] refresh  [b/esc] back  [q] quit"
 	case modeAnalyticsTimeRange:
-		hintsLine = "[tab] switch field  [enter] next/apply  [esc] cancel  [q] quit"
+		hintsLine = "[tab] switch field  [enter] next/apply  [esc] cancel  [ctrl+c] quit"
 	case modeDeleteConfirm:
 		hintsLine = "[enter/y] confirm  [esc/n] cancel  [q] quit"
 	}

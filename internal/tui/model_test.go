@@ -577,3 +577,39 @@ func TestModel_Update_DeleteURLMsg_APIErrorDoesNotRefresh(t *testing.T) {
 		t.Fatalf("expected confirm fields cleared")
 	}
 }
+
+func TestEditorKeys(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.loading = false
+	m.urls = []tuiURL{{ShortCode: "abc"}}
+	m.filtered = m.urls
+	typeKeys := func(keys string) {
+		for _, key := range keys {
+			next, cmd := m.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+			m = requireModel(t, next)
+			if cmd != nil && m.mode != modeCreating {
+				t.Fatalf("unexpected command on %q", key)
+			}
+		}
+	}
+	typeKeys("/dynamic")
+	if m.mode != modeFiltering || m.filterQuery != "dynamic" || m.deleteLoading {
+		t.Fatalf("filter=%q mode=%v", m.filterQuery, m.mode)
+	}
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = requireModel(t, next)
+	typeKeys("chttps://example.com/?q=test")
+	if m.createInput.Value() != "https://example.com/?q=test" {
+		t.Fatal(m.createInput.Value())
+	}
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = requireModel(t, next)
+	typeKeys("d")
+	if m.mode != modeDeleteConfirm || m.deleteLoading {
+		t.Fatal("expected confirmation")
+	}
+	next, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if !requireModel(t, next).deleteLoading || cmd == nil {
+		t.Fatal("expected confirmed delete")
+	}
+}
