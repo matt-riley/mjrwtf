@@ -199,6 +199,8 @@ lsof -i :8080
 
 ## Environment Variables
 
+Compose forwards DB_TIMEOUT, REDIRECT_CLICK_WORKERS, REDIRECT_CLICK_QUEUE_SIZE and all URL_STATUS_CHECKER_* settings. Leave the queue size unset to use twice the worker count.
+
 See `.env.example` for all available environment variables:
 
 - `DATABASE_URL` - SQLite database file path (required)

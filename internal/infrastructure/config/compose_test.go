@@ -86,3 +86,23 @@ func TestComposeCredentials(t *testing.T) {
 		})
 	}
 }
+
+func TestComposeTuning(t *testing.T) {
+	for _, tc := range []struct {
+		settings       string
+		workers, queue int
+		timeout, poll  string
+	}{
+		{"", 100, 200, "5s", "5m0s"},
+		{"REDIRECT_CLICK_WORKERS=2", 2, 4, "5s", "5m0s"},
+		{"DB_TIMEOUT=1s\nREDIRECT_CLICK_WORKERS=2\nREDIRECT_CLICK_QUEUE_SIZE=8\nURL_STATUS_CHECKER_POLL_INTERVAL=3m", 2, 8, "1s", "3m0s"},
+	} {
+		cfg, err := composeConfig(t, "AUTH_TOKEN=test\n"+tc.settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.RedirectClickWorkers != tc.workers || cfg.RedirectClickQueueSize != tc.queue || cfg.DBTimeout.String() != tc.timeout || cfg.URLStatusCheckerPollInterval.String() != tc.poll {
+			t.Errorf("unexpected tuning for %q", tc.settings)
+		}
+	}
+}

@@ -25,6 +25,19 @@ services:
       # GeoIP (optional)
       - GEOIP_ENABLED=${GEOIP_ENABLED:-false}
       - GEOIP_DATABASE=${GEOIP_DATABASE:-}
+
+      # Let the server derive defaults for omitted tuning settings.
+      - REDIRECT_CLICK_WORKERS
+      - REDIRECT_CLICK_QUEUE_SIZE
+      - DB_TIMEOUT
+      - URL_STATUS_CHECKER_ENABLED
+      - URL_STATUS_CHECKER_POLL_INTERVAL
+      - URL_STATUS_CHECKER_ALIVE_RECHECK_INTERVAL
+      - URL_STATUS_CHECKER_GONE_RECHECK_INTERVAL
+      - URL_STATUS_CHECKER_BATCH_SIZE
+      - URL_STATUS_CHECKER_CONCURRENCY
+      - URL_STATUS_CHECKER_ARCHIVE_LOOKUP_ENABLED
+      - URL_STATUS_CHECKER_ARCHIVE_RECHECK_INTERVAL
     volumes:
       - ${DATA_DIR:-./data}:/app/data
     restart: unless-stopped
