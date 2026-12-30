@@ -221,3 +221,23 @@ func TestRedirectHandler_EmptyShortCode(t *testing.T) {
 		t.Errorf("expected status %d for empty short code, got %d", http.StatusNotFound, rec.Code)
 	}
 }
+
+func TestGoneResponsesAreNotCached(t *testing.T) {
+	for _, status := range []int{404, 410} {
+		handler := NewRedirectHandler(&mockRedirectUseCase{
+			executeFunc: func(context.Context, application.RedirectRequest) (*application.RedirectResponse, error) {
+				return &application.RedirectResponse{IsGone: true, GoneStatusCode: status, OriginalURL: "https://example.com"}, nil
+			},
+		})
+		router := chi.NewRouter()
+		router.Get("/{shortCode}", handler.Redirect)
+		router.Head("/{shortCode}", handler.Redirect)
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(method, "/abc123", nil))
+			if w.Code != status || w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s %d: got status %d, Cache-Control %q", method, status, w.Code, w.Header().Get("Cache-Control"))
+			}
+		}
+	}
+}

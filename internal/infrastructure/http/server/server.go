@@ -13,6 +13,7 @@ import (
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/matt-riley/mjrwtf/internal/adapters/geolocation"
+	"github.com/matt-riley/mjrwtf/internal/adapters/http/templates"
 	"github.com/matt-riley/mjrwtf/internal/adapters/notification"
 	"github.com/matt-riley/mjrwtf/internal/adapters/repository"
 	"github.com/matt-riley/mjrwtf/internal/application"
@@ -201,6 +202,7 @@ func (s *Server) setupRoutes() error {
 		return err
 	}
 
+	setupPublicPages(s.router, h.pageHandler)
 	s.setupPageRoutes(h.pageHandler)
 
 	// Public redirect endpoint (no authentication required)
@@ -213,7 +215,7 @@ func (s *Server) setupRoutes() error {
 		// Select routes by listener, never by client-supplied host or forwarding headers.
 		public := chi.NewRouter()
 		public.Use(s.router.Middlewares()...)
-		public.Get("/", h.pageHandler.Home)
+		setupPublicPages(public, h.pageHandler)
 		public.Get("/health", s.healthCheckHandler)
 		public.Get("/ready", s.readyCheckHandler)
 		public.With(redirectRateLimiter.Middleware).Get("/{shortCode}", h.redirectHandler.Redirect)
@@ -371,9 +373,13 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	}, nil
 }
 
+func setupPublicPages(router chi.Router, pageHandler *handlers.PageHandler) {
+	router.Get("/", pageHandler.Home)
+	router.Get("/assets/site.css", templates.Stylesheet)
+	router.NotFound(pageHandler.NotFound)
+}
+
 func (s *Server) setupPageRoutes(pageHandler *handlers.PageHandler) {
-	// HTML page routes - public
-	s.router.Get("/", pageHandler.Home)
 	forms := middleware.NewRateLimiterMiddleware(10, time.Minute)
 	s.rateLimiters = append(s.rateLimiters, forms)
 	if s.tailscaleServer != nil {

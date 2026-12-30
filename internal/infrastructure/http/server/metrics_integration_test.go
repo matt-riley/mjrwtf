@@ -47,7 +47,7 @@ func TestURLMetricsReflectTraffic(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(created), &link))
 	require.NotEmpty(t, link.ShortCode)
 	scrape(1)
-	request(http.MethodPost, "/create", "original_url=https%3A%2F%2Fexample.org&auth_token=test-token", http.StatusOK)
+	request(http.MethodPost, "/create", "original_url=https%3A%2F%2Fexample.org&auth_token=test-token", http.StatusSeeOther)
 	scrape(2)
 	request(http.MethodPost, "/api/urls", `{"original_url":""}`, http.StatusBadRequest)
 	scrape(2)

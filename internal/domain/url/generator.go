@@ -82,7 +82,7 @@ func (g *Generator) GenerateShortCode() (string, error) {
 // reservedShortCode mirrors the top-level routes in the HTTP server.
 func reservedShortCode(code string) bool {
 	switch code {
-	case "health", "ready", "metrics", "create", "login", "logout", "dashboard", "api":
+	case "health", "ready", "metrics", "create", "login", "logout", "dashboard", "api", "assets":
 		return true
 	default:
 		return false

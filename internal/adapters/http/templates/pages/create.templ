@@ -3,21 +3,21 @@ package pages
 import "github.com/matt-riley/mjrwtf/internal/adapters/http/templates/layouts"
 
 // Create renders the URL creation form page
-templ Create(tailnet bool) {
-	@layouts.Base("Create Short URL", createContent(tailnet, "", "", "", ""))
+templ Create(authenticated bool) {
+	@layouts.Base("Create Short URL", createContent(authenticated, "", "", "", ""))
 }
 
 // CreateWithResult renders the URL creation form with success result
-templ CreateWithResult(tailnet bool, shortCode string, shortURL string, originalURL string) {
-	@layouts.Base("Create Short URL", createContent(tailnet, "", shortCode, shortURL, originalURL))
+templ CreateWithResult(authenticated bool, shortCode string, shortURL string, originalURL string) {
+	@layouts.Base("Create Short URL", createContent(authenticated, "", shortCode, shortURL, originalURL))
 }
 
 // CreateWithError renders the URL creation form with error message
-templ CreateWithError(tailnet bool, errorMessage string) {
-	@layouts.Base("Create Short URL", createContent(tailnet, errorMessage, "", "", ""))
+templ CreateWithError(authenticated bool, errorMessage string, originalURL string) {
+	@layouts.Base("Create Short URL", createContent(authenticated, errorMessage, "", "", originalURL))
 }
 
-templ createContent(tailnet bool, errorMessage string, shortCode string, shortURL string, originalURL string) {
+templ createContent(authenticated bool, errorMessage string, shortCode string, shortURL string, originalURL string) {
 	<div class="max-w-2xl mx-auto">
 		<div class="mb-8">
 			<h1 class="text-4xl font-bold text-gray-900 mb-2">
@@ -32,17 +32,17 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 			<div class="bg-green-50 border border-green-200 rounded-lg p-6 mb-6" role="alert">
 				<div class="flex items-start">
 					<div class="text-green-600 text-2xl mr-3" role="img" aria-label="Success">✓</div>
-					<div class="flex-1">
+					<div class="flex-1 min-w-0">
 						<h3 class="text-lg font-semibold text-green-900 mb-2">URL Shortened Successfully!</h3>
 						<div class="mb-4">
-							<label class="block text-sm font-medium text-gray-700 mb-1">Your Short URL:</label>
+							<label for="short-url-display" class="block text-sm font-medium text-gray-700 mb-1">Your Short URL:</label>
 							<div class="flex items-center gap-2">
 								<input
 									type="text"
 									id="short-url-display"
 									value={ shortURL }
 									readonly
-									class="flex-1 px-4 py-2 border border-gray-300 rounded-lg bg-white font-mono text-sm"
+									class="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg bg-white font-mono text-sm"
 								/>
 								<button
 									type="button"
@@ -54,8 +54,9 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 								</button>
 							</div>
 						</div>
+						<span id="copy-status" role="status" class="sr-only"></span>
 						<div class="text-sm text-gray-600">
-							<p class="mb-1"><strong>Original URL:</strong> { originalURL }</p>
+							<p class="mb-1 break-all"><strong>Original URL:</strong> { originalURL }</p>
 							<p><strong>Short Code:</strong> { shortCode }</p>
 						</div>
 					</div>
@@ -67,7 +68,7 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 			<div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6" role="alert">
 				<div class="flex items-start">
 					<div class="text-red-600 text-xl mr-3" role="img" aria-label="Error">✕</div>
-					<div class="flex-1">
+					<div class="flex-1 min-w-0">
 						<h3 class="text-sm font-semibold text-red-900 mb-1">Error</h3>
 						<p class="text-sm text-red-800">{ errorMessage }</p>
 					</div>
@@ -85,6 +86,9 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 						type="url"
 						id="original_url"
 						name="original_url"
+						if errorMessage != "" {
+							value={ originalURL }
+						}
 						placeholder="https://example.com/very/long/url/here"
 						required
 						class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -95,7 +99,7 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 					</p>
 					<p id="url-error" class="mt-2 text-sm text-red-600 hidden" role="alert"></p>
 				</div>
-				if !tailnet {
+				if !authenticated {
 					<div class="mb-6">
 						<label for="auth_token" class="block text-sm font-medium text-gray-700 mb-2">
 							Authentication Token <span class="text-red-600">*</span>
@@ -136,7 +140,7 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 			<h2 class="text-lg font-semibold text-blue-900 mb-3">How It Works</h2>
 			<ol class="list-decimal list-inside space-y-2 text-sm text-blue-800">
 				<li>Enter the long URL you want to shorten</li>
-				if !tailnet {
+				if !authenticated {
 					<li>Provide your authentication token</li>
 				}
 				<li>Click "Shorten URL" to generate your short link</li>
@@ -195,53 +199,33 @@ templ createContent(tailnet bool, errorMessage string, shortCode string, shortUR
 			return isValid;
 		}
 		
-		// Copy to clipboard functionality
-		function copyToClipboard() {
-			const shortUrlInput = document.getElementById('short-url-display');
-			const copyButtonText = document.getElementById('copy-button-text');
-			
-			// Use modern Clipboard API with fallback
-			if (navigator.clipboard && navigator.clipboard.writeText) {
-				navigator.clipboard.writeText(shortUrlInput.value)
-					.then(() => {
-						// Show success feedback
-						const originalText = copyButtonText.textContent;
-						copyButtonText.textContent = 'Copied!';
-						setTimeout(() => {
-							copyButtonText.textContent = originalText;
-						}, 2000);
-					})
-					.catch(err => {
-						console.error('Failed to copy:', err);
-						fallbackCopyToClipboard(shortUrlInput);
-					});
-			} else {
-				// Fallback for older browsers
-				fallbackCopyToClipboard(shortUrlInput);
-			}
+		let copyTimer;
+		function showCopySuccess() {
+			const label = document.getElementById('copy-button-text');
+			const status = document.getElementById('copy-status');
+			clearTimeout(copyTimer);
+			label.textContent = 'Copied!';
+			status.textContent = 'Copied!';
+			copyTimer = setTimeout(() => {
+				label.textContent = 'Copy';
+				status.textContent = '';
+			}, 2000);
 		}
-		
-		// Fallback copy method for older browsers
-		function fallbackCopyToClipboard(input) {
-			input.select();
-			input.setSelectionRange(0, 99999); // For mobile devices
-			
+
+		async function copyToClipboard() {
+			const input = document.getElementById('short-url-display');
 			try {
-				// Intentionally use deprecated execCommand('copy') as a fallback for older browsers
-				// that don't support the modern Clipboard API
-				const successful = document.execCommand('copy');
-				if (successful) {
-					const copyButtonText = document.getElementById('copy-button-text');
-					const originalText = copyButtonText.textContent;
-					copyButtonText.textContent = 'Copied!';
-					setTimeout(() => {
-						copyButtonText.textContent = originalText;
-					}, 2000);
+				await navigator.clipboard.writeText(input.value);
+			} catch {
+				input.select();
+				try {
+					if (!document.execCommand('copy')) throw new Error('Copy failed');
+				} catch {
+					alert('Failed to copy. Please select and copy manually.');
+					return;
 				}
-			} catch (err) {
-				console.error('Fallback copy failed:', err);
-				alert('Failed to copy. Please select and copy manually.');
 			}
+			showCopySuccess();
 		}
 	</script>
 }

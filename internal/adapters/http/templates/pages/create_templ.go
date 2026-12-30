@@ -12,7 +12,7 @@ import templruntime "github.com/a-h/templ/runtime"
 import "github.com/matt-riley/mjrwtf/internal/adapters/http/templates/layouts"
 
 // Create renders the URL creation form page
-func Create(tailnet bool) templ.Component {
+func Create(authenticated bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -29,7 +29,7 @@ func Create(tailnet bool) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = layouts.Base("Create Short URL", createContent(tailnet, "", "", "", "")).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layouts.Base("Create Short URL", createContent(authenticated, "", "", "", "")).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -38,7 +38,7 @@ func Create(tailnet bool) templ.Component {
 }
 
 // CreateWithResult renders the URL creation form with success result
-func CreateWithResult(tailnet bool, shortCode string, shortURL string, originalURL string) templ.Component {
+func CreateWithResult(authenticated bool, shortCode string, shortURL string, originalURL string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -55,7 +55,7 @@ func CreateWithResult(tailnet bool, shortCode string, shortURL string, originalU
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = layouts.Base("Create Short URL", createContent(tailnet, "", shortCode, shortURL, originalURL)).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layouts.Base("Create Short URL", createContent(authenticated, "", shortCode, shortURL, originalURL)).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -64,7 +64,7 @@ func CreateWithResult(tailnet bool, shortCode string, shortURL string, originalU
 }
 
 // CreateWithError renders the URL creation form with error message
-func CreateWithError(tailnet bool, errorMessage string) templ.Component {
+func CreateWithError(authenticated bool, errorMessage string, originalURL string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -81,7 +81,7 @@ func CreateWithError(tailnet bool, errorMessage string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = layouts.Base("Create Short URL", createContent(tailnet, errorMessage, "", "", "")).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layouts.Base("Create Short URL", createContent(authenticated, errorMessage, "", "", originalURL)).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -89,7 +89,7 @@ func CreateWithError(tailnet bool, errorMessage string) templ.Component {
 	})
 }
 
-func createContent(tailnet bool, errorMessage string, shortCode string, shortURL string, originalURL string) templ.Component {
+func createContent(authenticated bool, errorMessage string, shortCode string, shortURL string, originalURL string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -111,7 +111,7 @@ func createContent(tailnet bool, errorMessage string, shortCode string, shortURL
 			return templ_7745c5c3_Err
 		}
 		if shortURL != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"bg-green-50 border border-green-200 rounded-lg p-6 mb-6\" role=\"alert\"><div class=\"flex items-start\"><div class=\"text-green-600 text-2xl mr-3\" role=\"img\" aria-label=\"Success\">✓</div><div class=\"flex-1\"><h3 class=\"text-lg font-semibold text-green-900 mb-2\">URL Shortened Successfully!</h3><div class=\"mb-4\"><label class=\"block text-sm font-medium text-gray-700 mb-1\">Your Short URL:</label><div class=\"flex items-center gap-2\"><input type=\"text\" id=\"short-url-display\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"bg-green-50 border border-green-200 rounded-lg p-6 mb-6\" role=\"alert\"><div class=\"flex items-start\"><div class=\"text-green-600 text-2xl mr-3\" role=\"img\" aria-label=\"Success\">✓</div><div class=\"flex-1 min-w-0\"><h3 class=\"text-lg font-semibold text-green-900 mb-2\">URL Shortened Successfully!</h3><div class=\"mb-4\"><label for=\"short-url-display\" class=\"block text-sm font-medium text-gray-700 mb-1\">Your Short URL:</label><div class=\"flex items-center gap-2\"><input type=\"text\" id=\"short-url-display\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -124,14 +124,14 @@ func createContent(tailnet bool, errorMessage string, shortCode string, shortURL
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" readonly class=\"flex-1 px-4 py-2 border border-gray-300 rounded-lg bg-white font-mono text-sm\"> <button type=\"button\" onclick=\"copyToClipboard()\" class=\"px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap\" aria-label=\"Copy to clipboard\"><span id=\"copy-button-text\">Copy</span></button></div></div><div class=\"text-sm text-gray-600\"><p class=\"mb-1\"><strong>Original URL:</strong> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" readonly class=\"flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg bg-white font-mono text-sm\"> <button type=\"button\" onclick=\"copyToClipboard()\" class=\"px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap\" aria-label=\"Copy to clipboard\"><span id=\"copy-button-text\">Copy</span></button></div></div><span id=\"copy-status\" role=\"status\" class=\"sr-only\"></span><div class=\"text-sm text-gray-600\"><p class=\"mb-1 break-all\"><strong>Original URL:</strong> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(originalURL)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 58, Col: 67}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 59, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 			if templ_7745c5c3_Err != nil {
@@ -144,7 +144,7 @@ func createContent(tailnet bool, errorMessage string, shortCode string, shortURL
 			var templ_7745c5c3_Var7 string
 			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(shortCode)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 59, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 60, Col: 50}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 			if templ_7745c5c3_Err != nil {
@@ -160,14 +160,14 @@ func createContent(tailnet bool, errorMessage string, shortCode string, shortURL
 			return templ_7745c5c3_Err
 		}
 		if errorMessage != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<div class=\"bg-red-50 border border-red-200 rounded-lg p-4 mb-6\" role=\"alert\"><div class=\"flex items-start\"><div class=\"text-red-600 text-xl mr-3\" role=\"img\" aria-label=\"Error\">✕</div><div class=\"flex-1\"><h3 class=\"text-sm font-semibold text-red-900 mb-1\">Error</h3><p class=\"text-sm text-red-800\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<div class=\"bg-red-50 border border-red-200 rounded-lg p-4 mb-6\" role=\"alert\"><div class=\"flex items-start\"><div class=\"text-red-600 text-xl mr-3\" role=\"img\" aria-label=\"Error\">✕</div><div class=\"flex-1 min-w-0\"><h3 class=\"text-sm font-semibold text-red-900 mb-1\">Error</h3><p class=\"text-sm text-red-800\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(errorMessage)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 72, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 73, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -178,27 +178,50 @@ func createContent(tailnet bool, errorMessage string, shortCode string, shortURL
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<!-- URL Creation Form --><div class=\"bg-white rounded-lg shadow-md p-6\"><form method=\"POST\" action=\"/create\" onsubmit=\"return validateForm()\" novalidate><div class=\"mb-6\"><label for=\"original_url\" class=\"block text-sm font-medium text-gray-700 mb-2\">Enter URL to shorten <span class=\"text-red-600\">*</span></label> <input type=\"url\" id=\"original_url\" name=\"original_url\" placeholder=\"https://example.com/very/long/url/here\" required class=\"w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent\" aria-describedby=\"url-help url-error\"><p id=\"url-help\" class=\"mt-2 text-sm text-gray-600\">Must be a valid HTTP or HTTPS URL</p><p id=\"url-error\" class=\"mt-2 text-sm text-red-600 hidden\" role=\"alert\"></p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<!-- URL Creation Form --><div class=\"bg-white rounded-lg shadow-md p-6\"><form method=\"POST\" action=\"/create\" onsubmit=\"return validateForm()\" novalidate><div class=\"mb-6\"><label for=\"original_url\" class=\"block text-sm font-medium text-gray-700 mb-2\">Enter URL to shorten <span class=\"text-red-600\">*</span></label> <input type=\"url\" id=\"original_url\" name=\"original_url\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if !tailnet {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"mb-6\"><label for=\"auth_token\" class=\"block text-sm font-medium text-gray-700 mb-2\">Authentication Token <span class=\"text-red-600\">*</span></label> <input type=\"password\" id=\"auth_token\" name=\"auth_token\" placeholder=\"Enter your API token\" required class=\"w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent\" aria-describedby=\"token-help token-error\"><p id=\"token-help\" class=\"mt-2 text-sm text-gray-600\">Required to create shortened URLs</p><p id=\"token-error\" class=\"mt-2 text-sm text-red-600 hidden\" role=\"alert\"></p></div>")
+		if errorMessage != "" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " value=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var9 string
+			templ_7745c5c3_Var9, templ_7745c5c3_Err = templruntime.NewAttributeExpression(originalURL).Resolve(ctx)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/create.templ`, Line: 90, Col: 26}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<div class=\"flex flex-col sm:flex-row gap-4\"><button type=\"submit\" class=\"flex-1 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-md\">Shorten URL</button> <a href=\"/\" class=\"flex-1 px-6 py-3 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 transition-colors text-center\">Cancel</a></div></form></div><!-- Information section --><div class=\"mt-8 bg-blue-50 rounded-lg p-6\"><h2 class=\"text-lg font-semibold text-blue-900 mb-3\">How It Works</h2><ol class=\"list-decimal list-inside space-y-2 text-sm text-blue-800\"><li>Enter the long URL you want to shorten</li>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " placeholder=\"https://example.com/very/long/url/here\" required class=\"w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent\" aria-describedby=\"url-help url-error\"><p id=\"url-help\" class=\"mt-2 text-sm text-gray-600\">Must be a valid HTTP or HTTPS URL</p><p id=\"url-error\" class=\"mt-2 text-sm text-red-600 hidden\" role=\"alert\"></p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if !tailnet {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<li>Provide your authentication token</li>")
+		if !authenticated {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<div class=\"mb-6\"><label for=\"auth_token\" class=\"block text-sm font-medium text-gray-700 mb-2\">Authentication Token <span class=\"text-red-600\">*</span></label> <input type=\"password\" id=\"auth_token\" name=\"auth_token\" placeholder=\"Enter your API token\" required class=\"w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent\" aria-describedby=\"token-help token-error\"><p id=\"token-help\" class=\"mt-2 text-sm text-gray-600\">Required to create shortened URLs</p><p id=\"token-error\" class=\"mt-2 text-sm text-red-600 hidden\" role=\"alert\"></p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<li>Click \"Shorten URL\" to generate your short link</li><li>Copy and share your new short URL</li></ol></div></div><script>\n\t\t// Client-side form validation\n\t\tfunction validateForm() {\n\t\t\tconst urlInput = document.getElementById('original_url');\n\t\t\tconst tokenInput = document.getElementById('auth_token');\n\t\t\tconst urlError = document.getElementById('url-error');\n\t\t\tconst tokenError = document.getElementById('token-error');\n\t\t\t\n\t\t\tlet isValid = true;\n\t\t\t\n\t\t\t// Reset error messages\n\t\t\turlError.classList.add('hidden');\n\t\t\ttokenError?.classList.add('hidden');\n\t\t\turlInput.classList.remove('border-red-500');\n\t\t\ttokenInput?.classList.remove('border-red-500');\n\t\t\t\n\t\t\t// Validate URL\n\t\t\tconst urlValue = urlInput.value.trim();\n\t\t\tif (!urlValue) {\n\t\t\t\turlError.textContent = 'URL is required';\n\t\t\t\turlError.classList.remove('hidden');\n\t\t\t\turlInput.classList.add('border-red-500');\n\t\t\t\tisValid = false;\n\t\t\t} else {\n\t\t\t\ttry {\n\t\t\t\t\tconst url = new URL(urlValue);\n\t\t\t\t\tif (url.protocol !== 'http:' && url.protocol !== 'https:') {\n\t\t\t\t\t\turlError.textContent = 'URL must use HTTP or HTTPS protocol';\n\t\t\t\t\t\turlError.classList.remove('hidden');\n\t\t\t\t\t\turlInput.classList.add('border-red-500');\n\t\t\t\t\t\tisValid = false;\n\t\t\t\t\t}\n\t\t\t\t} catch (e) {\n\t\t\t\t\turlError.textContent = 'Please enter a valid URL';\n\t\t\t\t\turlError.classList.remove('hidden');\n\t\t\t\t\turlInput.classList.add('border-red-500');\n\t\t\t\t\tisValid = false;\n\t\t\t\t}\n\t\t\t}\n\t\t\t\n\t\t\t// Validate token\n\t\t\tif (tokenInput && !tokenInput.value.trim()) {\n\t\t\t\ttokenError.textContent = 'Authentication token is required';\n\t\t\t\ttokenError.classList.remove('hidden');\n\t\t\t\ttokenInput.classList.add('border-red-500');\n\t\t\t\tisValid = false;\n\t\t\t}\n\t\t\t\n\t\t\treturn isValid;\n\t\t}\n\t\t\n\t\t// Copy to clipboard functionality\n\t\tfunction copyToClipboard() {\n\t\t\tconst shortUrlInput = document.getElementById('short-url-display');\n\t\t\tconst copyButtonText = document.getElementById('copy-button-text');\n\t\t\t\n\t\t\t// Use modern Clipboard API with fallback\n\t\t\tif (navigator.clipboard && navigator.clipboard.writeText) {\n\t\t\t\tnavigator.clipboard.writeText(shortUrlInput.value)\n\t\t\t\t\t.then(() => {\n\t\t\t\t\t\t// Show success feedback\n\t\t\t\t\t\tconst originalText = copyButtonText.textContent;\n\t\t\t\t\t\tcopyButtonText.textContent = 'Copied!';\n\t\t\t\t\t\tsetTimeout(() => {\n\t\t\t\t\t\t\tcopyButtonText.textContent = originalText;\n\t\t\t\t\t\t}, 2000);\n\t\t\t\t\t})\n\t\t\t\t\t.catch(err => {\n\t\t\t\t\t\tconsole.error('Failed to copy:', err);\n\t\t\t\t\t\tfallbackCopyToClipboard(shortUrlInput);\n\t\t\t\t\t});\n\t\t\t} else {\n\t\t\t\t// Fallback for older browsers\n\t\t\t\tfallbackCopyToClipboard(shortUrlInput);\n\t\t\t}\n\t\t}\n\t\t\n\t\t// Fallback copy method for older browsers\n\t\tfunction fallbackCopyToClipboard(input) {\n\t\t\tinput.select();\n\t\t\tinput.setSelectionRange(0, 99999); // For mobile devices\n\t\t\t\n\t\t\ttry {\n\t\t\t\t// Intentionally use deprecated execCommand('copy') as a fallback for older browsers\n\t\t\t\t// that don't support the modern Clipboard API\n\t\t\t\tconst successful = document.execCommand('copy');\n\t\t\t\tif (successful) {\n\t\t\t\t\tconst copyButtonText = document.getElementById('copy-button-text');\n\t\t\t\t\tconst originalText = copyButtonText.textContent;\n\t\t\t\t\tcopyButtonText.textContent = 'Copied!';\n\t\t\t\t\tsetTimeout(() => {\n\t\t\t\t\t\tcopyButtonText.textContent = originalText;\n\t\t\t\t\t}, 2000);\n\t\t\t\t}\n\t\t\t} catch (err) {\n\t\t\t\tconsole.error('Fallback copy failed:', err);\n\t\t\t\talert('Failed to copy. Please select and copy manually.');\n\t\t\t}\n\t\t}\n\t</script>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<div class=\"flex flex-col sm:flex-row gap-4\"><button type=\"submit\" class=\"flex-1 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-md\">Shorten URL</button> <a href=\"/\" class=\"flex-1 px-6 py-3 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 transition-colors text-center\">Cancel</a></div></form></div><!-- Information section --><div class=\"mt-8 bg-blue-50 rounded-lg p-6\"><h2 class=\"text-lg font-semibold text-blue-900 mb-3\">How It Works</h2><ol class=\"list-decimal list-inside space-y-2 text-sm text-blue-800\"><li>Enter the long URL you want to shorten</li>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if !authenticated {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<li>Provide your authentication token</li>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<li>Click \"Shorten URL\" to generate your short link</li><li>Copy and share your new short URL</li></ol></div></div><script>\n\t\t// Client-side form validation\n\t\tfunction validateForm() {\n\t\t\tconst urlInput = document.getElementById('original_url');\n\t\t\tconst tokenInput = document.getElementById('auth_token');\n\t\t\tconst urlError = document.getElementById('url-error');\n\t\t\tconst tokenError = document.getElementById('token-error');\n\t\t\t\n\t\t\tlet isValid = true;\n\t\t\t\n\t\t\t// Reset error messages\n\t\t\turlError.classList.add('hidden');\n\t\t\ttokenError?.classList.add('hidden');\n\t\t\turlInput.classList.remove('border-red-500');\n\t\t\ttokenInput?.classList.remove('border-red-500');\n\t\t\t\n\t\t\t// Validate URL\n\t\t\tconst urlValue = urlInput.value.trim();\n\t\t\tif (!urlValue) {\n\t\t\t\turlError.textContent = 'URL is required';\n\t\t\t\turlError.classList.remove('hidden');\n\t\t\t\turlInput.classList.add('border-red-500');\n\t\t\t\tisValid = false;\n\t\t\t} else {\n\t\t\t\ttry {\n\t\t\t\t\tconst url = new URL(urlValue);\n\t\t\t\t\tif (url.protocol !== 'http:' && url.protocol !== 'https:') {\n\t\t\t\t\t\turlError.textContent = 'URL must use HTTP or HTTPS protocol';\n\t\t\t\t\t\turlError.classList.remove('hidden');\n\t\t\t\t\t\turlInput.classList.add('border-red-500');\n\t\t\t\t\t\tisValid = false;\n\t\t\t\t\t}\n\t\t\t\t} catch (e) {\n\t\t\t\t\turlError.textContent = 'Please enter a valid URL';\n\t\t\t\t\turlError.classList.remove('hidden');\n\t\t\t\t\turlInput.classList.add('border-red-500');\n\t\t\t\t\tisValid = false;\n\t\t\t\t}\n\t\t\t}\n\t\t\t\n\t\t\t// Validate token\n\t\t\tif (tokenInput && !tokenInput.value.trim()) {\n\t\t\t\ttokenError.textContent = 'Authentication token is required';\n\t\t\t\ttokenError.classList.remove('hidden');\n\t\t\t\ttokenInput.classList.add('border-red-500');\n\t\t\t\tisValid = false;\n\t\t\t}\n\t\t\t\n\t\t\treturn isValid;\n\t\t}\n\t\t\n\t\tlet copyTimer;\n\t\tfunction showCopySuccess() {\n\t\t\tconst label = document.getElementById('copy-button-text');\n\t\t\tconst status = document.getElementById('copy-status');\n\t\t\tclearTimeout(copyTimer);\n\t\t\tlabel.textContent = 'Copied!';\n\t\t\tstatus.textContent = 'Copied!';\n\t\t\tcopyTimer = setTimeout(() => {\n\t\t\t\tlabel.textContent = 'Copy';\n\t\t\t\tstatus.textContent = '';\n\t\t\t}, 2000);\n\t\t}\n\n\t\tasync function copyToClipboard() {\n\t\t\tconst input = document.getElementById('short-url-display');\n\t\t\ttry {\n\t\t\t\tawait navigator.clipboard.writeText(input.value);\n\t\t\t} catch {\n\t\t\t\tinput.select();\n\t\t\t\ttry {\n\t\t\t\t\tif (!document.execCommand('copy')) throw new Error('Copy failed');\n\t\t\t\t} catch {\n\t\t\t\t\talert('Failed to copy. Please select and copy manually.');\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t}\n\t\t\tshowCopySuccess();\n\t\t}\n\t</script>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

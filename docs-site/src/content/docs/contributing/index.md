@@ -68,7 +68,7 @@ Follow these guidelines when making changes:
 
 - **Hexagonal Architecture**: Keep domain logic in `internal/domain/`, implementations in `internal/adapters/`
 - **After modifying SQL queries**: Run `make generate` or just `sqlc generate`
-- **After modifying templates**: Run `make generate` or just `templ generate`
+- **After modifying templates**: Run `make generate` or `make templ-generate` to rebuild the templates and stylesheet. The build uses npm and the locked Tailwind version.
 - **Before committing**: Run `make check` (automatically runs code generation, formatting, linting, and tests)
 - **Write tests**: All new features and bug fixes require tests
 
@@ -194,7 +194,7 @@ Even when Copilot generates the PR, **always review**:
 #### After Changing SQL Queries or Templates
 
 ```bash
-make generate          # Regenerate database and template code (or just `sqlc generate` / `templ generate`)
+make generate          # Regenerate database code, templates and CSS
 go build ./...         # Verify compilation
 make test              # Run all tests (automatically runs generation too)
 ```

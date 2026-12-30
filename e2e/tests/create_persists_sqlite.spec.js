@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { AxeBuilder } = require('@axe-core/playwright');
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
@@ -289,6 +290,69 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     throw new Error('Row not found in sqlite DB for created short URL');
   });
 
+  test('local styling, accessible copy and long destinations at narrow widths', async ({ page }) => {
+    const origin = `http://127.0.0.1:${ctx.hostPort}`;
+    const external = [];
+    await page.route('**/*', route => {
+      if (new URL(route.request().url()).origin === origin) return route.continue();
+      external.push(route.request().url());
+      return route.abort();
+    });
+    async function checkAccessibility() {
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.filter(v => ['serious', 'critical'].includes(v.impact))).toEqual([]);
+    }
+    await page.goto(origin);
+    await expect(page.locator('header nav .md\\:flex')).toHaveCSS('display', 'flex');
+    await expect(page.getByRole('link', { name: 'create page' })).toHaveCSS('text-decoration-line', 'underline');
+    await checkAccessibility();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(origin + '/create');
+    await expect(page.locator('#mobile-menu-button')).toBeVisible();
+    await expect(page.locator('#mobile-menu')).toBeHidden();
+    const destination = 'https://example.com/' + 'a'.repeat(300);
+    await page.fill('#original_url', destination);
+    await page.fill('#auth_token', ctx.authToken);
+    await page.click('button[type="submit"]');
+    const shortURL = page.getByLabel('Your Short URL:');
+    await expect(shortURL).toBeVisible();
+    const code = new URL(await shortURL.inputValue()).pathname.slice(1);
+    assertSafeShortCode(code);
+    await checkAccessibility();
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
+    });
+    const copy = page.getByRole('button', { name: 'Copy to clipboard' });
+    await copy.click();
+    await expect(page.getByRole('status')).toHaveText('Copied!');
+    await copy.click();
+    await expect(copy).toHaveText('Copy', { timeout: 5000 });
+
+    const checkWidths = async (result) => {
+      for (const width of [320, 375, 768]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        if (result) {
+          const box = await copy.boundingBox();
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+        }
+      }
+    };
+    await checkWidths(true);
+    execFileSyncQuiet('sqlite3', [path.join(ctx.dataDir, 'database.db'),
+      `INSERT INTO url_status (url_id, last_status_code, gone_at)
+       SELECT id, 410, CURRENT_TIMESTAMP FROM urls WHERE short_code = '${code}'`]);
+    expect((await page.goto(origin + '/' + code)).status()).toBe(410);
+    await expect(page.getByText(destination)).toBeVisible();
+    await checkWidths(false);
+    expect((await page.goto(origin + '/a/b')).status()).toBe(404);
+    await expect(page.locator('header nav')).toHaveCSS('display', 'flex');
+    await login(page);
+    await expect(page.locator('header nav')).toHaveCSS('display', 'flex');
+    expect(external).toEqual([]);
+  });
+
   test('dashboard requires a session and lists created URLs', async ({ page }) => {
     const baseURL = `http://127.0.0.1:${ctx.hostPort}`;
 
@@ -308,7 +372,7 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
 
     await page.goto(`${baseURL}/create`);
     await page.fill('#original_url', originalURL);
-    await page.fill('#auth_token', ctx.authToken);
+    await expect(page.locator('#auth_token')).toHaveCount(0);
     await page.click('button[type="submit"]');
 
     const shortUrlInput = page.locator('#short-url-display');
@@ -321,9 +385,14 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     const shortCode = pathSegments.pop() || '';
     assertSafeShortCode(shortCode);
 
+    await page.reload();
+    await expect(shortUrlInput).toHaveCount(0);
     // Dashboard should show the created URL.
     await page.goto(`${baseURL}/dashboard`);
     const tableBody = page.locator('#urls-table-body');
+    await expect(tableBody.getByRole('row')).toHaveCount(1);
+    await expect(tableBody.getByRole('button', { name: 'Copy short URL for ' + shortCode })).toBeVisible();
+    await expect(tableBody.getByRole('button', { name: 'Delete ' + shortCode })).toBeVisible();
     await expect(tableBody).toContainText(shortCode, {
       timeout: DB_WRITE_PROPAGATION_TIMEOUT_MS,
     });
@@ -362,12 +431,14 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       .toEqual(codes.map(code => 'https://sho.rt/' + code));
     await page.evaluate(() => window.copies[1].resolve());
     await expect(second).toHaveText('✓ Copied');
-    await expect(second).toHaveAttribute('aria-live', 'polite');
+    const status = second.locator('..').getByRole('status');
+    await expect(status).toHaveText('✓ Copied https://sho.rt/' + codes[1]);
     await expect(first).toHaveText('📋');
     await page.evaluate(() => window.copies[0].resolve());
     await expect(first).toHaveText('✓ Copied');
     await expect(first).toHaveText('📋');
     await expect(second).toHaveText('📋');
+    await expect(status).toHaveText('');
 
     await first.click();
     await page.evaluate(() => window.copies[2].reject(new Error('denied')));
@@ -389,6 +460,26 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     await expect(page).toHaveURL(dashboard + '0');
     await expect(row).toHaveCount(1);
     await expect(row).not.toHaveAttribute('data-short-code', deleted);
+  });
+
+  test('delete handles throttling, missing links and expired sessions', async ({ page }) => {
+    const origin = await login(page);
+    const [code] = await createPair(page, origin);
+    await page.reload();
+    const target = origin + '/api/urls/' + code;
+    const opener = page.locator('#url-row-' + code).getByText('Delete');
+    const confirm = page.locator('#delete-modal').getByText('Delete', { exact: true });
+    await opener.click();
+    await page.route(target, route => route.fulfill({ status: 429 }), { times: 1 });
+    await confirm.click();
+    await expect(page.locator('#delete-error')).toContainText('wait');
+    await page.route(target, route => route.fulfill({ status: 404 }), { times: 1 });
+    await Promise.all([page.waitForEvent('load'), confirm.click()]);
+    await expect(page.locator('#delete-modal')).toBeHidden();
+    await opener.click();
+    await page.context().clearCookies();
+    await confirm.click();
+    await expect(page).toHaveURL(origin + '/login');
   });
 
   test('dashboard deletes only the confirmed link and handles errors', async ({ page }) => {
