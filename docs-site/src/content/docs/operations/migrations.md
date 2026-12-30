@@ -32,3 +32,9 @@ make migrate-create NAME=add_feature_x
 # edit the generated file in internal/migrations/sqlite/
 make migrate-up
 ```
+
+To create a migration in an existing custom directory, pass `-dir` before the command. The CLI also requires `DATABASE_URL` or `-url`.
+
+```bash
+./bin/migrate -dir ./custom create add_feature_x sql
+```
