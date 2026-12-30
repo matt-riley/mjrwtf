@@ -42,6 +42,9 @@ export AUTH_TOKEN=token-current
 
 ## Observability + security
 
+- `SECURE_COOKIES` (default: `false`; enable with HTTPS)
+- `LOG_LEVEL` (default: `info`; debug, info, warn, error)
+- `LOG_FORMAT` (default: `json`; json or pretty)
 - `METRICS_AUTH_ENABLED` (default: `false`)
 - `ENABLE_HSTS` (default: `false`; only enable behind HTTPS)
 - `LOG_STACK_TRACES` (default: `true`; controls panic stack traces in logs)
@@ -72,6 +75,8 @@ Example:
 export DATABASE_URL=./database.db
 ```
 
-For the full list, see the repository README:
+## Optional integrations
 
-- https://github.com/matt-riley/mjrwtf/blob/main/README.md
+- `DISCORD_WEBHOOK_URL` (default: empty) sets the Discord notification webhook.
+- `GEOIP_ENABLED` (default: `false`) enables country lookup for redirect clicks.
+- `GEOIP_DATABASE` (default: empty) is the required MaxMind database path when GeoIP is enabled.

@@ -41,7 +41,7 @@ Most endpoints require Bearer token authentication:
 Authorization: Bearer YOUR_TOKEN_HERE
 ```
 
-Configure your token via `AUTH_TOKENS` (preferred, comma-separated) or `AUTH_TOKEN` (legacy). See the Authentication section in the main README for details.
+Configure your token via `AUTH_TOKENS` (preferred, comma-separated) or `AUTH_TOKEN` (legacy). See the [Security guide](/security/) for authentication details and the [configuration guide](/getting-started/configuration/) for settings.
 
 ### Content Type
 
