@@ -3,6 +3,7 @@
   "extends": [
     "github>matt-riley/renovate-config"
   ],
+  "postUpdateOptions": ["gomodTidy"],
   "labels": [
     "dependencies"
   ],

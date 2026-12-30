@@ -18,7 +18,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Workflow policy checks
-        run: bash scripts/workflow-policy-check.sh
+        run: |
+          bash scripts/workflow-policy-check.sh
+          bash scripts/test-generate.sh
+          bash scripts/check-lint-version.sh
 
   generate-check:
     name: Generate & verify generated code
@@ -32,6 +35,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Check Go module metadata
+        run: go mod tidy -diff
 
       - name: Cache Go tools
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
