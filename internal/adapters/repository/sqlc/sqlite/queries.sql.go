@@ -141,8 +141,8 @@ const getClicksByCountryInTimeRange = `-- name: GetClicksByCountryInTimeRange :m
 SELECT country, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= ?2
+  AND clicked_at_utc <= ?3
   AND country IS NOT NULL
   AND country != ''
 GROUP BY country
@@ -150,9 +150,9 @@ ORDER BY count DESC
 `
 
 type GetClicksByCountryInTimeRangeParams struct {
-	UrlID       int64     `json:"url_id"`
-	ClickedAt   time.Time `json:"clicked_at"`
-	ClickedAt_2 time.Time `json:"clicked_at_2"`
+	UrlID     int64   `json:"url_id"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 type GetClicksByCountryInTimeRangeRow struct {
@@ -161,7 +161,7 @@ type GetClicksByCountryInTimeRangeRow struct {
 }
 
 func (q *Queries) GetClicksByCountryInTimeRange(ctx context.Context, arg GetClicksByCountryInTimeRangeParams) ([]GetClicksByCountryInTimeRangeRow, error) {
-	rows, err := q.query(ctx, q.getClicksByCountryInTimeRangeStmt, getClicksByCountryInTimeRange, arg.UrlID, arg.ClickedAt, arg.ClickedAt_2)
+	rows, err := q.query(ctx, q.getClicksByCountryInTimeRangeStmt, getClicksByCountryInTimeRange, arg.UrlID, arg.StartTime, arg.EndTime)
 	if err != nil {
 		return nil, err
 	}
@@ -262,8 +262,8 @@ const getClicksByReferrerInTimeRange = `-- name: GetClicksByReferrerInTimeRange 
 SELECT referrer, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= ?2
+  AND clicked_at_utc <= ?3
   AND referrer IS NOT NULL
   AND referrer != ''
 GROUP BY referrer
@@ -272,9 +272,9 @@ LIMIT 10
 `
 
 type GetClicksByReferrerInTimeRangeParams struct {
-	UrlID       int64     `json:"url_id"`
-	ClickedAt   time.Time `json:"clicked_at"`
-	ClickedAt_2 time.Time `json:"clicked_at_2"`
+	UrlID     int64   `json:"url_id"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 type GetClicksByReferrerInTimeRangeRow struct {
@@ -283,7 +283,7 @@ type GetClicksByReferrerInTimeRangeRow struct {
 }
 
 func (q *Queries) GetClicksByReferrerInTimeRange(ctx context.Context, arg GetClicksByReferrerInTimeRangeParams) ([]GetClicksByReferrerInTimeRangeRow, error) {
-	rows, err := q.query(ctx, q.getClicksByReferrerInTimeRangeStmt, getClicksByReferrerInTimeRange, arg.UrlID, arg.ClickedAt, arg.ClickedAt_2)
+	rows, err := q.query(ctx, q.getClicksByReferrerInTimeRangeStmt, getClicksByReferrerInTimeRange, arg.UrlID, arg.StartTime, arg.EndTime)
 	if err != nil {
 		return nil, err
 	}
@@ -322,18 +322,18 @@ const getTotalClickCountInTimeRange = `-- name: GetTotalClickCountInTimeRange :o
 SELECT COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= ?2
+  AND clicked_at_utc <= ?3
 `
 
 type GetTotalClickCountInTimeRangeParams struct {
-	UrlID       int64     `json:"url_id"`
-	ClickedAt   time.Time `json:"clicked_at"`
-	ClickedAt_2 time.Time `json:"clicked_at_2"`
+	UrlID     int64   `json:"url_id"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 func (q *Queries) GetTotalClickCountInTimeRange(ctx context.Context, arg GetTotalClickCountInTimeRangeParams) (int64, error) {
-	row := q.queryRow(ctx, q.getTotalClickCountInTimeRangeStmt, getTotalClickCountInTimeRange, arg.UrlID, arg.ClickedAt, arg.ClickedAt_2)
+	row := q.queryRow(ctx, q.getTotalClickCountInTimeRangeStmt, getTotalClickCountInTimeRange, arg.UrlID, arg.StartTime, arg.EndTime)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

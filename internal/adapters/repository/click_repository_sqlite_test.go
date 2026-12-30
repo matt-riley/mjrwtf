@@ -7,6 +7,8 @@ import (
 
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
+	"github.com/matt-riley/mjrwtf/internal/migrations"
+	"github.com/pressly/goose/v3"
 )
 
 func TestSQLiteClickRepository_Record(t *testing.T) {
@@ -475,4 +477,42 @@ func TestSQLiteClickRepository_Top10ReferrersLimit(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSQLiteClickRepository_EquivalentWindows(t *testing.T) {
+	db, cleanup := setupSQLiteTestDB(t)
+	defer cleanup()
+	ctx := t.Context()
+	if err := goose.Down(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.NewURL("test", "https://example.com", "owner")
+	if err := NewSQLiteURLRepository(db).Create(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSQLiteClickRepository(db)
+	start := time.Date(2026, 3, 1, 0, 0, 0, 123456789, time.UTC)
+	end := start.Add(time.Hour)
+	east := time.FixedZone("east", 2*3600)
+	west := time.FixedZone("west", -5*3600)
+	for _, instant := range []time.Time{start.Add(-time.Nanosecond), start.In(west), end.In(east), end.Add(time.Nanosecond)} {
+		if _, err := db.ExecContext(ctx, "INSERT INTO clicks(url_id,clicked_at,country,referrer) VALUES(?,?,'GB','example')", u.ID, instant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := goose.Up(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Record(ctx, &click.Click{URLID: u.ID, ClickedAt: start.Add(time.Minute).In(west), Country: "GB", Referrer: "example"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, zone := range []*time.Location{time.UTC, east, west} {
+		stats, err := repo.GetStatsByURLAndTimeRange(ctx, u.ID, start.In(zone), end.In(zone))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.TotalCount != 3 || stats.ByCountry["GB"] != 3 || stats.ByReferrer["example"] != 3 {
+			t.Errorf("%s: got %+v, want three matching clicks", zone, stats)
+		}
+	}
 }

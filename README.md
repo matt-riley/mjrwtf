@@ -55,6 +55,12 @@ For detailed documentation, visit **[docs.mjr.wtf](https://docs.mjr.wtf)**:
 - **[Docker Guide](https://docs.mjr.wtf/operations/docker/)** - Container deployment and production setup
 - **[Local Development](https://docs.mjr.wtf/getting-started/local-development/)** - Code generation, building, and contributing
 
+### Analytics time ranges
+
+Migration 00004 builds an index over UTC instants calculated from existing click
+timestamps. It preserves the original rows and fractional seconds. The server
+stores new clicks in UTC and converts both inclusive range bounds to UTC.
+
 ## 📦 Releases
 
 - Git tags are created by Release Please and use the format `mjrwtf-vX.Y.Z`.
