@@ -1,33 +1,24 @@
 # Changelog
 
-## Unreleased
-
-* Before upgrading, check that BASE_URL is an HTTP(S) origin, DB_TIMEOUT is positive, LOG_LEVEL is debug, info, warn or error and LOG_FORMAT is json or pretty. Invalid settings now stop startup. Run migrations before checking readiness.
-
 ## [0.11.17](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.16...mjrwtf-v0.11.17) (2026-12-30)
 
+### Upgrade guidance
+
+* Check your settings before restarting. The server now rejects invalid values at startup. Use an HTTP or HTTPS origin for `BASE_URL` and a positive duration for `DB_TIMEOUT`. Set `LOG_LEVEL` to `debug`, `info`, `warn` or `error` and `LOG_FORMAT` to `json` or `pretty`.
+* Back up SQLite before upgrading. With a standalone installation, run the new `migrate up` against your existing `DATABASE_URL`. Docker applies migration `00005` on startup. Allow time and disk space to index existing clicks. The `/ready` endpoint returns 503 while migrations are missing.
 
 ### Bug Fixes
 
-* **api:** return stable JSON errors and advertise allowed methods ([9e81db6](https://github.com/matt-riley/mjrwtf/commit/9e81db6b85b4711326f26921ca73f9732b59d6ce))
-* **api:** return stable JSON errors and advertise allowed methods ([a42a8b4](https://github.com/matt-riley/mjrwtf/commit/a42a8b413c6b0286ae2cff2145a1ef87bbd41877))
-* **build:** align lint tooling, remove the global generation lock and enforce tidy modules ([479b987](https://github.com/matt-riley/mjrwtf/commit/479b9878612cc8d14167674e710c56caf827b79b))
-* **build:** align lint tooling, remove the global generation lock and enforce tidy modules ([42cd242](https://github.com/matt-riley/mjrwtf/commit/42cd24236b5ad5cd52c379d1b2d973d45c416c29))
-* **build:** install pinned linter through Go module verification ([8fde769](https://github.com/matt-riley/mjrwtf/commit/8fde7693deeab275ecae68ed6d93c475f014eec1))
-* **checker:** preserve confirmed status and stop work on cancellation ([61130ea](https://github.com/matt-riley/mjrwtf/commit/61130ead58c82f8677561efe3db46f9452742ca1))
-* **checker:** preserve confirmed status and stop work on cancellation ([802e680](https://github.com/matt-riley/mjrwtf/commit/802e6800c31581c398d823d642658df0b29a7180))
-* **ci:** gate releases on race and image checks and serialize tag promotion ([704a519](https://github.com/matt-riley/mjrwtf/commit/704a519b3e21cd4369d1e8d32c31706ea07fc6e3))
-* **ci:** gate releases on race and image checks and serialize tag promotion ([5f575c5](https://github.com/matt-riley/mjrwtf/commit/5f575c56f8cc7dd5e0836a3faf9e9d9ed904ee8a))
-* **docker:** persist SQLite, rebuild on upgrade and allow graceful shutdown ([2780d4c](https://github.com/matt-riley/mjrwtf/commit/2780d4c75e2610e5391f6267c6c2b95f340a5bb1))
-* **docker:** persist SQLite, rebuild on upgrade and allow graceful shutdown ([1e631c7](https://github.com/matt-riley/mjrwtf/commit/1e631c739f1623f237dc91dd0a30f03c815df4a1))
-* **server:** validate startup settings and require migrations for readiness ([40ca3fd](https://github.com/matt-riley/mjrwtf/commit/40ca3fd7a8b6d455724c04f33bb71878505269f1))
-* **server:** validate startup settings and require migrations for readiness ([bfc1a69](https://github.com/matt-riley/mjrwtf/commit/bfc1a69d52fd4e3ec1a3805f8a503df74592339f))
-* **sqlite:** isolate analytics reads and batch large link deletions ([aa244b0](https://github.com/matt-riley/mjrwtf/commit/aa244b0190fed87e4dae8f8739012683978efb7f))
-* **sqlite:** isolate analytics reads and batch large link deletions ([3b69745](https://github.com/matt-riley/mjrwtf/commit/3b69745e98c01c090105e7561902c8710ab25903))
-* **tui:** fit terminal views and preserve input and action feedback ([395ed49](https://github.com/matt-riley/mjrwtf/commit/395ed49d76e3cd756b7af904ab3d46e65e5d52fa))
-* **tui:** fit terminal views and preserve input and action feedback ([1f9e93b](https://github.com/matt-riley/mjrwtf/commit/1f9e93bf4c632fec96d7a3267dedf892117c8cf4))
-* **web:** preserve create results and serve accessible pages offline ([e87bc7f](https://github.com/matt-riley/mjrwtf/commit/e87bc7fe5896f521de26759eb4ffa6165ffee896))
-* **web:** preserve create results and serve accessible pages offline ([9df2a8a](https://github.com/matt-riley/mjrwtf/commit/9df2a8a3fa7559b3265546b2d0de1f842abcba78))
+* **api:** return stable JSON errors and advertise allowed methods ([#805](https://github.com/matt-riley/mjrwtf/pull/805)) ([9e81db6](https://github.com/matt-riley/mjrwtf/commit/9e81db6b85b4711326f26921ca73f9732b59d6ce))
+* **build:** align lint tooling, remove the global generation lock and enforce tidy modules ([#801](https://github.com/matt-riley/mjrwtf/pull/801)) ([479b987](https://github.com/matt-riley/mjrwtf/commit/479b9878612cc8d14167674e710c56caf827b79b))
+* **build:** install pinned linter through Go module verification ([#801](https://github.com/matt-riley/mjrwtf/pull/801)) ([8fde769](https://github.com/matt-riley/mjrwtf/commit/8fde7693deeab275ecae68ed6d93c475f014eec1))
+* **checker:** preserve confirmed status and stop work on cancellation ([#807](https://github.com/matt-riley/mjrwtf/pull/807)) ([61130ea](https://github.com/matt-riley/mjrwtf/commit/61130ead58c82f8677561efe3db46f9452742ca1))
+* **ci:** gate releases on race and image checks and serialize tag promotion ([#810](https://github.com/matt-riley/mjrwtf/pull/810)) ([704a519](https://github.com/matt-riley/mjrwtf/commit/704a519b3e21cd4369d1e8d32c31706ea07fc6e3))
+* **docker:** persist SQLite, rebuild on upgrade and allow graceful shutdown ([#809](https://github.com/matt-riley/mjrwtf/pull/809)) ([2780d4c](https://github.com/matt-riley/mjrwtf/commit/2780d4c75e2610e5391f6267c6c2b95f340a5bb1))
+* **server:** validate startup settings and require migrations for readiness ([#802](https://github.com/matt-riley/mjrwtf/pull/802)) ([40ca3fd](https://github.com/matt-riley/mjrwtf/commit/40ca3fd7a8b6d455724c04f33bb71878505269f1))
+* **sqlite:** isolate analytics reads and batch large link deletions ([#808](https://github.com/matt-riley/mjrwtf/pull/808)) ([aa244b0](https://github.com/matt-riley/mjrwtf/commit/aa244b0190fed87e4dae8f8739012683978efb7f))
+* **tui:** fit terminal views and preserve input and action feedback ([#803](https://github.com/matt-riley/mjrwtf/pull/803)) ([395ed49](https://github.com/matt-riley/mjrwtf/commit/395ed49d76e3cd756b7af904ab3d46e65e5d52fa))
+* **web:** preserve create results and serve accessible pages offline ([#806](https://github.com/matt-riley/mjrwtf/pull/806)) ([e87bc7f](https://github.com/matt-riley/mjrwtf/commit/e87bc7fe5896f521de26759eb4ffa6165ffee896))
 
 ## [0.11.16](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.15...mjrwtf-v0.11.16) (2026-12-30)
 
