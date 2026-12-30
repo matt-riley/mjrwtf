@@ -13,7 +13,7 @@ import (
 
 const countURLs = `-- name: CountURLs :one
 SELECT COUNT(*) as count
-FROM urls
+FROM urls WHERE deleted = 0
 `
 
 func (q *Queries) CountURLs(ctx context.Context) (int64, error) {
@@ -26,7 +26,7 @@ func (q *Queries) CountURLs(ctx context.Context) (int64, error) {
 const countURLsByCreatedBy = `-- name: CountURLsByCreatedBy :one
 SELECT COUNT(*) as count
 FROM urls
-WHERE created_by = ?
+WHERE deleted = 0 AND created_by = ?
 `
 
 func (q *Queries) CountURLsByCreatedBy(ctx context.Context, createdBy string) (int64, error) {
@@ -50,17 +50,25 @@ type CreateURLParams struct {
 	CreatedBy   string    `json:"created_by"`
 }
 
+type CreateURLRow struct {
+	ID          int64     `json:"id"`
+	ShortCode   string    `json:"short_code"`
+	OriginalUrl string    `json:"original_url"`
+	CreatedAt   time.Time `json:"created_at"`
+	CreatedBy   string    `json:"created_by"`
+}
+
 // ============================================================================
 // URL Queries
 // ============================================================================
-func (q *Queries) CreateURL(ctx context.Context, arg CreateURLParams) (Url, error) {
+func (q *Queries) CreateURL(ctx context.Context, arg CreateURLParams) (CreateURLRow, error) {
 	row := q.queryRow(ctx, q.createURLStmt, createURL,
 		arg.ShortCode,
 		arg.OriginalUrl,
 		arg.CreatedAt,
 		arg.CreatedBy,
 	)
-	var i Url
+	var i CreateURLRow
 	err := row.Scan(
 		&i.ID,
 		&i.ShortCode,
@@ -71,20 +79,29 @@ func (q *Queries) CreateURL(ctx context.Context, arg CreateURLParams) (Url, erro
 	return i, err
 }
 
-const deleteURLByShortCode = `-- name: DeleteURLByShortCode :exec
-DELETE FROM urls
-WHERE short_code = ?
+const deleteClickBatch = `-- name: DeleteClickBatch :execrows
+DELETE FROM clicks WHERE id IN (
+    SELECT c.id FROM clicks c WHERE c.url_id = ? ORDER BY c.clicked_at_utc LIMIT ?
+)
 `
 
-func (q *Queries) DeleteURLByShortCode(ctx context.Context, shortCode string) error {
-	_, err := q.exec(ctx, q.deleteURLByShortCodeStmt, deleteURLByShortCode, shortCode)
-	return err
+type DeleteClickBatchParams struct {
+	UrlID int64 `json:"url_id"`
+	Limit int64 `json:"limit"`
+}
+
+func (q *Queries) DeleteClickBatch(ctx context.Context, arg DeleteClickBatchParams) (int64, error) {
+	result, err := q.exec(ctx, q.deleteClickBatchStmt, deleteClickBatch, arg.UrlID, arg.Limit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const findURLByShortCode = `-- name: FindURLByShortCode :one
-SELECT id, short_code, original_url, created_at, created_by
+SELECT id, short_code, original_url, created_at, created_by, created_at_utc, deleted
 FROM urls
-WHERE short_code = ?
+WHERE short_code = ? AND deleted = 0
 `
 
 func (q *Queries) FindURLByShortCode(ctx context.Context, shortCode string) (Url, error) {
@@ -96,8 +113,20 @@ func (q *Queries) FindURLByShortCode(ctx context.Context, shortCode string) (Url
 		&i.OriginalUrl,
 		&i.CreatedAt,
 		&i.CreatedBy,
+		&i.CreatedAtUtc,
+		&i.Deleted,
 	)
 	return i, err
+}
+
+const finishURLDeletion = `-- name: FinishURLDeletion :exec
+DELETE FROM urls WHERE id = ? AND deleted = 1
+  AND NOT EXISTS (SELECT 1 FROM clicks WHERE clicks.url_id = urls.id)
+`
+
+func (q *Queries) FinishURLDeletion(ctx context.Context, id int64) error {
+	_, err := q.exec(ctx, q.finishURLDeletionStmt, finishURLDeletion, id)
+	return err
 }
 
 const getClicksByCountry = `-- name: GetClicksByCountry :many
@@ -185,11 +214,11 @@ func (q *Queries) GetClicksByCountryInTimeRange(ctx context.Context, arg GetClic
 }
 
 const getClicksByDate = `-- name: GetClicksByDate :many
-SELECT CAST(DATE(clicked_at) AS TEXT) as date, COUNT(*) as count
+SELECT CAST(substr(clicked_at_utc, 1, 10) AS TEXT) as date, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-GROUP BY date
-ORDER BY date DESC
+GROUP BY substr(clicked_at_utc, 1, 10)
+ORDER BY substr(clicked_at_utc, 1, 10) DESC
 `
 
 type GetClicksByDateRow struct {
@@ -410,9 +439,10 @@ func (q *Queries) GetURLStatusByURLID(ctx context.Context, urlID int64) (UrlStat
 }
 
 const listAllURLs = `-- name: ListAllURLs :many
-SELECT id, short_code, original_url, created_at, created_by
+SELECT id, short_code, original_url, created_at, created_by, created_at_utc, deleted
 FROM urls
-ORDER BY created_at DESC
+WHERE deleted = 0
+ORDER BY created_at_utc DESC, id DESC
 LIMIT ? OFFSET ?
 `
 
@@ -436,6 +466,8 @@ func (q *Queries) ListAllURLs(ctx context.Context, arg ListAllURLsParams) ([]Url
 			&i.OriginalUrl,
 			&i.CreatedAt,
 			&i.CreatedBy,
+			&i.CreatedAtUtc,
+			&i.Deleted,
 		); err != nil {
 			return nil, err
 		}
@@ -451,10 +483,10 @@ func (q *Queries) ListAllURLs(ctx context.Context, arg ListAllURLsParams) ([]Url
 }
 
 const listURLs = `-- name: ListURLs :many
-SELECT id, short_code, original_url, created_at, created_by
+SELECT id, short_code, original_url, created_at, created_by, created_at_utc, deleted
 FROM urls
-WHERE created_by = ?
-ORDER BY created_at DESC
+WHERE deleted = 0 AND created_by = ?
+ORDER BY created_at_utc DESC, id DESC
 LIMIT ? OFFSET ?
 `
 
@@ -479,6 +511,8 @@ func (q *Queries) ListURLs(ctx context.Context, arg ListURLsParams) ([]Url, erro
 			&i.OriginalUrl,
 			&i.CreatedAt,
 			&i.CreatedBy,
+			&i.CreatedAtUtc,
+			&i.Deleted,
 		); err != nil {
 			return nil, err
 		}
@@ -494,22 +528,22 @@ func (q *Queries) ListURLs(ctx context.Context, arg ListURLsParams) ([]Url, erro
 }
 
 const listURLsByCreatedByAndTimeRange = `-- name: ListURLsByCreatedByAndTimeRange :many
-SELECT id, short_code, original_url, created_at, created_by
+SELECT id, short_code, original_url, created_at, created_by, created_at_utc, deleted
 FROM urls
-WHERE created_by = ?
-  AND created_at >= ?
-  AND created_at <= ?
-ORDER BY created_at DESC
+WHERE deleted = 0 AND created_by = ?
+  AND created_at_utc >= ?2
+  AND created_at_utc <= ?3
+ORDER BY created_at_utc DESC, id DESC
 `
 
 type ListURLsByCreatedByAndTimeRangeParams struct {
-	CreatedBy   string    `json:"created_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedAt_2 time.Time `json:"created_at_2"`
+	CreatedBy string  `json:"created_by"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 func (q *Queries) ListURLsByCreatedByAndTimeRange(ctx context.Context, arg ListURLsByCreatedByAndTimeRangeParams) ([]Url, error) {
-	rows, err := q.query(ctx, q.listURLsByCreatedByAndTimeRangeStmt, listURLsByCreatedByAndTimeRange, arg.CreatedBy, arg.CreatedAt, arg.CreatedAt_2)
+	rows, err := q.query(ctx, q.listURLsByCreatedByAndTimeRangeStmt, listURLsByCreatedByAndTimeRange, arg.CreatedBy, arg.StartTime, arg.EndTime)
 	if err != nil {
 		return nil, err
 	}
@@ -523,6 +557,8 @@ func (q *Queries) ListURLsByCreatedByAndTimeRange(ctx context.Context, arg ListU
 			&i.OriginalUrl,
 			&i.CreatedAt,
 			&i.CreatedBy,
+			&i.CreatedAtUtc,
+			&i.Deleted,
 		); err != nil {
 			return nil, err
 		}
@@ -549,10 +585,10 @@ SELECT
     us.archive_checked_at
 FROM urls u
 LEFT JOIN url_status us ON us.url_id = u.id
-WHERE us.last_checked_at IS NULL
+WHERE u.deleted = 0 AND (us.last_checked_at IS NULL
    OR (us.gone_at IS NULL AND us.last_checked_at <= ?)
-   OR (us.gone_at IS NOT NULL AND us.last_checked_at <= ?)
-ORDER BY COALESCE(us.last_checked_at, u.created_at) ASC
+   OR (us.gone_at IS NOT NULL AND us.last_checked_at <= ?))
+ORDER BY COALESCE(us.last_checked_at, u.created_at_utc) ASC
 LIMIT ?
 `
 
@@ -605,10 +641,36 @@ func (q *Queries) ListURLsDueForStatusCheck(ctx context.Context, arg ListURLsDue
 	return items, nil
 }
 
+const markURLDeleted = `-- name: MarkURLDeleted :execrows
+UPDATE urls SET deleted = 1, short_code = '/' || id
+WHERE id = ? AND deleted = 0
+`
+
+// Reserve a code outside the public alphabet to free the original immediately.
+func (q *Queries) MarkURLDeleted(ctx context.Context, id int64) (int64, error) {
+	result, err := q.exec(ctx, q.markURLDeletedStmt, markURLDeleted, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const nextPendingDeletion = `-- name: NextPendingDeletion :one
+SELECT id FROM urls WHERE deleted = 1 ORDER BY id LIMIT 1
+`
+
+func (q *Queries) NextPendingDeletion(ctx context.Context) (int64, error) {
+	row := q.queryRow(ctx, q.nextPendingDeletionStmt, nextPendingDeletion)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const recordClick = `-- name: RecordClick :one
 
 INSERT INTO clicks (url_id, clicked_at, referrer, referrer_domain, country, user_agent)
-VALUES (?, ?, ?, ?, ?, ?)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6
+WHERE EXISTS (SELECT 1 FROM urls WHERE id = ?1 AND deleted = 0)
 RETURNING id, url_id, clicked_at, referrer, referrer_domain, country, user_agent
 `
 

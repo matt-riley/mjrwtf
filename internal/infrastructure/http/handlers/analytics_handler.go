@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -87,6 +88,10 @@ func (h *AnalyticsHandler) GetAnalytics(w http.ResponseWriter, r *http.Request) 
 	})
 
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			respondError(w, "analytics timed out", http.StatusServiceUnavailable)
+			return
+		}
 		handleDomainError(w, err)
 		return
 	}

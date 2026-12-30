@@ -7,6 +7,7 @@ sql:
       - "internal/migrations/sqlite/00002_add_referrer_domain.sql"
       - "internal/migrations/sqlite/00003_add_url_status.sql"
       - "internal/migrations/sqlite/00004_click_instants.sql"
+      - "internal/migrations/sqlite/00005_url_lifecycle.sql"
     queries: "internal/adapters/repository/sqlc/sqlite/queries.sql"
     gen:
       go:

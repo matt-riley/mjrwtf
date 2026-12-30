@@ -19,7 +19,9 @@ Stores shortened URLs with their original destinations.
 | `id` | INTEGER | Primary key, auto-incrementing |
 | `short_code` | VARCHAR(255) | Unique identifier for the shortened URL (e.g., "abc123") |
 | `original_url` | TEXT | The destination URL |
-| `created_at` | TIMESTAMP | When the URL was created |
+| `created_at` | TIMESTAMP | Creation time, stored in UTC for new links |
+| `created_at_utc` | TEXT | Generated UTC sort key preserving fractional seconds |
+| `deleted` | INTEGER | 1 while the server removes a deleted link's clicks, 0 for active links |
 | `created_by` | VARCHAR(255) | User/system that created this URL (API key, user ID, etc.) |
 
 **Constraints:**
@@ -28,8 +30,9 @@ Stores shortened URLs with their original destinations.
 
 **Indexes:**
 - `short_code` is automatically indexed via its UNIQUE constraint - Critical for redirect performance
-- `idx_urls_created_by` on `created_by` - For filtering by creator
-- `idx_urls_created_at` on `created_at` - For sorting/filtering by creation time
+- `idx_urls_created_at_utc` on `created_at_utc` for chronological listing
+- `idx_urls_created_by_created_at_utc` on `(created_by, created_at_utc)` for owner-specific listing
+- `idx_urls_pending_deletion` on `id` for rows awaiting cleanup
 
 ### clicks
 Stores analytics data for each click on a shortened URL.
@@ -39,6 +42,7 @@ Stores analytics data for each click on a shortened URL.
 | `id` | INTEGER | Primary key, auto-incrementing |
 | `url_id` | INTEGER | Foreign key reference to `urls.id` |
 | `clicked_at` | TIMESTAMP | When the click occurred |
+| `clicked_at_utc` | TEXT | Generated UTC key for inclusive time ranges and daily grouping |
 | `referrer` | TEXT | HTTP Referer header (nullable) |
 | `country` | VARCHAR(2) | ISO 3166-1 alpha-2 country code (nullable) |
 | `user_agent` | TEXT | User-Agent header (nullable) |
@@ -49,10 +53,9 @@ Stores analytics data for each click on a shortened URL.
 - NOT NULL on `url_id`, `clicked_at`
 
 **Indexes:**
-- `idx_clicks_url_id_clicked_at` on `(url_id, clicked_at)` - Composite index for time-based analytics (also serves queries filtering only on `url_id`)
-- `idx_clicks_clicked_at` on `clicked_at` - For time-based filtering and sorting
-- `idx_clicks_referrer_domain` on `referrer_domain` - For referrer domain analytics
-- (Optional) `idx_clicks_country` on `country` - Add if country-based analytics is common
+- `idx_clicks_url_id_clicked_at_utc` on `(url_id, clicked_at_utc)` covers inclusive time ranges.
+- `idx_clicks_url_id_country` and `idx_clicks_url_id_referrer` cover nonempty values grouped by country and referrer.
+- `idx_clicks_url_id_day` on `(url_id, substr(clicked_at_utc, 1, 10))` groups clicks by UTC day.
 
 ### url_status
 Stores periodic destination status + archive lookup results for each URL.
@@ -78,7 +81,7 @@ Stores periodic destination status + archive lookup results for each URL.
 
 ### Redirect Query (most common)
 ```sql
-SELECT original_url FROM urls WHERE short_code = 'abc123';
+SELECT original_url FROM urls WHERE short_code = 'abc123' AND deleted = 0;
 ```
 
 ### Record a Click
@@ -103,10 +106,10 @@ ORDER BY click_count DESC;
 
 ### Daily Click Analytics
 ```sql
-SELECT DATE(clicked_at) as date, COUNT(*) as clicks
+SELECT substr(clicked_at_utc, 1, 10) as date, COUNT(*) as clicks
 FROM clicks
 WHERE url_id = 1
-GROUP BY DATE(clicked_at)
+GROUP BY substr(clicked_at_utc, 1, 10)
 ORDER BY date DESC;
 ```
 
@@ -115,8 +118,8 @@ ORDER BY date DESC;
 ### Indexes
 All critical indexes are included in the schema:
 - `short_code` lookup is automatically indexed via its UNIQUE constraint for fast redirects (most common operation)
-- Composite `(url_id, clicked_at)` index supports efficient analytics queries and also serves queries filtering only on `url_id`
-- `clicked_at` index enables time-based filtering
+- The UTC index supports queries filtering by URL ID alone or by URL ID and an inclusive time range.
+- For file databases in WAL mode, analytics uses a read-only pool of up to two connections. A single connection handles writes.
 
 ### SQLite Considerations
 - Foreign key constraints must be explicitly enabled: `PRAGMA foreign_keys = ON;`
@@ -137,6 +140,8 @@ sql:
       - "internal/migrations/sqlite/00001_initial_schema.sql"
       - "internal/migrations/sqlite/00002_add_referrer_domain.sql"
       - "internal/migrations/sqlite/00003_add_url_status.sql"
+      - "internal/migrations/sqlite/00004_click_instants.sql"
+      - "internal/migrations/sqlite/00005_url_lifecycle.sql"
     queries: "internal/adapters/repository/sqlc/sqlite/queries.sql"
     gen:
       go:

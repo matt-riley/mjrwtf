@@ -20,11 +20,13 @@ type Click struct {
 }
 
 type Url struct {
-	ID          int64     `json:"id"`
-	ShortCode   string    `json:"short_code"`
-	OriginalUrl string    `json:"original_url"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedBy   string    `json:"created_by"`
+	ID           int64     `json:"id"`
+	ShortCode    string    `json:"short_code"`
+	OriginalUrl  string    `json:"original_url"`
+	CreatedAt    time.Time `json:"created_at"`
+	CreatedBy    string    `json:"created_by"`
+	CreatedAtUtc *string   `json:"created_at_utc"`
+	Deleted      int64     `json:"deleted"`
 }
 
 type UrlStatus struct {

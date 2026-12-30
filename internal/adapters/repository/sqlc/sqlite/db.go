@@ -33,11 +33,14 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createURLStmt, err = db.PrepareContext(ctx, createURL); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateURL: %w", err)
 	}
-	if q.deleteURLByShortCodeStmt, err = db.PrepareContext(ctx, deleteURLByShortCode); err != nil {
-		return nil, fmt.Errorf("error preparing query DeleteURLByShortCode: %w", err)
+	if q.deleteClickBatchStmt, err = db.PrepareContext(ctx, deleteClickBatch); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteClickBatch: %w", err)
 	}
 	if q.findURLByShortCodeStmt, err = db.PrepareContext(ctx, findURLByShortCode); err != nil {
 		return nil, fmt.Errorf("error preparing query FindURLByShortCode: %w", err)
+	}
+	if q.finishURLDeletionStmt, err = db.PrepareContext(ctx, finishURLDeletion); err != nil {
+		return nil, fmt.Errorf("error preparing query FinishURLDeletion: %w", err)
 	}
 	if q.getClicksByCountryStmt, err = db.PrepareContext(ctx, getClicksByCountry); err != nil {
 		return nil, fmt.Errorf("error preparing query GetClicksByCountry: %w", err)
@@ -78,6 +81,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.listURLsDueForStatusCheckStmt, err = db.PrepareContext(ctx, listURLsDueForStatusCheck); err != nil {
 		return nil, fmt.Errorf("error preparing query ListURLsDueForStatusCheck: %w", err)
 	}
+	if q.markURLDeletedStmt, err = db.PrepareContext(ctx, markURLDeleted); err != nil {
+		return nil, fmt.Errorf("error preparing query MarkURLDeleted: %w", err)
+	}
+	if q.nextPendingDeletionStmt, err = db.PrepareContext(ctx, nextPendingDeletion); err != nil {
+		return nil, fmt.Errorf("error preparing query NextPendingDeletion: %w", err)
+	}
 	if q.recordClickStmt, err = db.PrepareContext(ctx, recordClick); err != nil {
 		return nil, fmt.Errorf("error preparing query RecordClick: %w", err)
 	}
@@ -104,14 +113,19 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createURLStmt: %w", cerr)
 		}
 	}
-	if q.deleteURLByShortCodeStmt != nil {
-		if cerr := q.deleteURLByShortCodeStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deleteURLByShortCodeStmt: %w", cerr)
+	if q.deleteClickBatchStmt != nil {
+		if cerr := q.deleteClickBatchStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteClickBatchStmt: %w", cerr)
 		}
 	}
 	if q.findURLByShortCodeStmt != nil {
 		if cerr := q.findURLByShortCodeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing findURLByShortCodeStmt: %w", cerr)
+		}
+	}
+	if q.finishURLDeletionStmt != nil {
+		if cerr := q.finishURLDeletionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing finishURLDeletionStmt: %w", cerr)
 		}
 	}
 	if q.getClicksByCountryStmt != nil {
@@ -179,6 +193,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing listURLsDueForStatusCheckStmt: %w", cerr)
 		}
 	}
+	if q.markURLDeletedStmt != nil {
+		if cerr := q.markURLDeletedStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing markURLDeletedStmt: %w", cerr)
+		}
+	}
+	if q.nextPendingDeletionStmt != nil {
+		if cerr := q.nextPendingDeletionStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing nextPendingDeletionStmt: %w", cerr)
+		}
+	}
 	if q.recordClickStmt != nil {
 		if cerr := q.recordClickStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing recordClickStmt: %w", cerr)
@@ -231,8 +255,9 @@ type Queries struct {
 	countURLsStmt                       *sql.Stmt
 	countURLsByCreatedByStmt            *sql.Stmt
 	createURLStmt                       *sql.Stmt
-	deleteURLByShortCodeStmt            *sql.Stmt
+	deleteClickBatchStmt                *sql.Stmt
 	findURLByShortCodeStmt              *sql.Stmt
+	finishURLDeletionStmt               *sql.Stmt
 	getClicksByCountryStmt              *sql.Stmt
 	getClicksByCountryInTimeRangeStmt   *sql.Stmt
 	getClicksByDateStmt                 *sql.Stmt
@@ -246,6 +271,8 @@ type Queries struct {
 	listURLsStmt                        *sql.Stmt
 	listURLsByCreatedByAndTimeRangeStmt *sql.Stmt
 	listURLsDueForStatusCheckStmt       *sql.Stmt
+	markURLDeletedStmt                  *sql.Stmt
+	nextPendingDeletionStmt             *sql.Stmt
 	recordClickStmt                     *sql.Stmt
 	upsertURLStatusStmt                 *sql.Stmt
 }
@@ -257,8 +284,9 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		countURLsStmt:                       q.countURLsStmt,
 		countURLsByCreatedByStmt:            q.countURLsByCreatedByStmt,
 		createURLStmt:                       q.createURLStmt,
-		deleteURLByShortCodeStmt:            q.deleteURLByShortCodeStmt,
+		deleteClickBatchStmt:                q.deleteClickBatchStmt,
 		findURLByShortCodeStmt:              q.findURLByShortCodeStmt,
+		finishURLDeletionStmt:               q.finishURLDeletionStmt,
 		getClicksByCountryStmt:              q.getClicksByCountryStmt,
 		getClicksByCountryInTimeRangeStmt:   q.getClicksByCountryInTimeRangeStmt,
 		getClicksByDateStmt:                 q.getClicksByDateStmt,
@@ -272,6 +300,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listURLsStmt:                        q.listURLsStmt,
 		listURLsByCreatedByAndTimeRangeStmt: q.listURLsByCreatedByAndTimeRangeStmt,
 		listURLsDueForStatusCheckStmt:       q.listURLsDueForStatusCheckStmt,
+		markURLDeletedStmt:                  q.markURLDeletedStmt,
+		nextPendingDeletionStmt:             q.nextPendingDeletionStmt,
 		recordClickStmt:                     q.recordClickStmt,
 		upsertURLStatusStmt:                 q.upsertURLStatusStmt,
 	}

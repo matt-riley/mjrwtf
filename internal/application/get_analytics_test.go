@@ -26,6 +26,8 @@ func (m *mockURLRepoForAnalytics) FindByShortCode(ctx context.Context, shortCode
 	return nil, errors.New("not implemented")
 }
 
+func (m *mockURLRepoForAnalytics) DeleteByID(ctx context.Context, id int64) error { return nil }
+
 func (m *mockURLRepoForAnalytics) Delete(ctx context.Context, shortCode string) error {
 	return nil
 }

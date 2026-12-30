@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	sqliterepo "github.com/matt-riley/mjrwtf/internal/adapters/repository/sqlc/sqlite"
@@ -13,6 +14,7 @@ import (
 type SQLiteURLRepository struct {
 	urlRepositoryBase
 	queries *sqliterepo.Queries
+	pending chan struct{}
 }
 
 // NewSQLiteURLRepository creates a new SQLite URL repository
@@ -20,6 +22,7 @@ func NewSQLiteURLRepository(db *sql.DB) *SQLiteURLRepository {
 	return &SQLiteURLRepository{
 		urlRepositoryBase: urlRepositoryBase{db: db},
 		queries:           sqliterepo.New(db),
+		pending:           make(chan struct{}, 1),
 	}
 }
 
@@ -28,7 +31,7 @@ func (r *SQLiteURLRepository) Create(ctx context.Context, u *url.URL) error {
 	result, err := r.queries.CreateURL(ctx, sqliterepo.CreateURLParams{
 		ShortCode:   u.ShortCode,
 		OriginalUrl: u.OriginalURL,
-		CreatedAt:   u.CreatedAt,
+		CreatedAt:   u.CreatedAt.UTC(),
 		CreatedBy:   u.CreatedBy,
 	})
 
@@ -56,13 +59,32 @@ func (r *SQLiteURLRepository) FindByShortCode(ctx context.Context, shortCode str
 	}, nil
 }
 
-// Delete removes a URL by its short code
+// Delete removes a URL by its short code.
 func (r *SQLiteURLRepository) Delete(ctx context.Context, shortCode string) error {
-	err := r.queries.DeleteURLByShortCode(ctx, shortCode)
+	link, err := r.FindByShortCode(ctx, shortCode)
+	if errors.Is(err, url.ErrURLNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return r.DeleteByID(ctx, link.ID)
+}
+
+// DeleteByID makes the URL invisible in one statement. The database marker
+// survives shutdown even if the worker has yet to receive this notification.
+func (r *SQLiteURLRepository) DeleteByID(ctx context.Context, id int64) error {
+	n, err := r.queries.MarkURLDeleted(ctx, id)
 	if err != nil {
 		return mapURLSQLError(err)
 	}
-
+	if n == 0 {
+		return url.ErrURLNotFound
+	}
+	select {
+	case r.pending <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -111,10 +133,11 @@ func (r *SQLiteURLRepository) List(ctx context.Context, createdBy string, limit,
 
 // ListByCreatedByAndTimeRange retrieves URLs created by a specific user within a time range
 func (r *SQLiteURLRepository) ListByCreatedByAndTimeRange(ctx context.Context, createdBy string, startTime, endTime time.Time) ([]*url.URL, error) {
+	start, end := utcTimestamp(startTime), utcTimestamp(endTime)
 	results, err := r.queries.ListURLsByCreatedByAndTimeRange(ctx, sqliterepo.ListURLsByCreatedByAndTimeRangeParams{
-		CreatedBy:   createdBy,
-		CreatedAt:   startTime,
-		CreatedAt_2: endTime,
+		CreatedBy: createdBy,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 
 	if err != nil {

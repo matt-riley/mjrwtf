@@ -39,6 +39,8 @@ func (m *mockListURLRepository) FindByShortCode(ctx context.Context, shortCode s
 	return nil, nil
 }
 
+func (m *mockListURLRepository) DeleteByID(ctx context.Context, id int64) error { return nil }
+
 func (m *mockListURLRepository) Delete(ctx context.Context, shortCode string) error {
 	return nil
 }

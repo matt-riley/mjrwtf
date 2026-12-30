@@ -508,15 +508,15 @@ func TestSQLiteClickRepository_Top10ReferrersLimit(t *testing.T) {
 	})
 }
 
-func TestSQLiteClickRepository_EquivalentWindows(t *testing.T) {
+func TestSQLiteClickRepository_EquivalentWindowsFromVersion3(t *testing.T) {
 	db, cleanup := setupSQLiteTestDB(t)
 	defer cleanup()
 	ctx := t.Context()
-	if err := goose.Down(db, migrations.SQLiteDir); err != nil {
+	if err := goose.DownTo(db, migrations.SQLiteDir, 3); err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.NewURL("test", "https://example.com", "owner")
-	if err := NewSQLiteURLRepository(db).Create(ctx, u); err != nil {
+	if err := db.QueryRowContext(ctx, "INSERT INTO urls(short_code,original_url,created_by) VALUES(?,?,?) RETURNING id", u.ShortCode, u.OriginalURL, u.CreatedBy).Scan(&u.ID); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewSQLiteClickRepository(db)

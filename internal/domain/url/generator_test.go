@@ -49,6 +49,15 @@ func (m *MockRepository) FindByShortCode(ctx context.Context, shortCode string) 
 	return nil, ErrURLNotFound
 }
 
+func (m *MockRepository) DeleteByID(ctx context.Context, id int64) error {
+	for code, link := range m.urls {
+		if link.ID == id {
+			return m.Delete(ctx, code)
+		}
+	}
+	return nil
+}
+
 func (m *MockRepository) Delete(ctx context.Context, shortCode string) error {
 	delete(m.urls, shortCode)
 	return nil
@@ -375,6 +384,10 @@ func (m *mockAlwaysCollisionRepo) FindByShortCode(ctx context.Context, shortCode
 		CreatedBy:   "system",
 		CreatedAt:   time.Now(),
 	}, nil
+}
+
+func (m *mockAlwaysCollisionRepo) DeleteByID(ctx context.Context, id int64) error {
+	return m.wrapped.DeleteByID(ctx, id)
 }
 
 func (m *mockAlwaysCollisionRepo) Delete(ctx context.Context, shortCode string) error {

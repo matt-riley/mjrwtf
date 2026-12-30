@@ -1,6 +1,8 @@
 package database
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"net/url"
 	"strings"
@@ -28,4 +30,36 @@ func NormalizeSQLiteDSN(dsn string) string {
 		}
 	}
 	return path + "?" + params.Encode()
+}
+
+// OpenAnalyticsReader isolates long read transactions from the single writer.
+// In-memory and rollback-journal databases must use the existing connection.
+func OpenAnalyticsReader(ctx context.Context, writer *sql.DB) (*sql.DB, error) {
+	var seq int
+	var name, path, mode string
+	if err := writer.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &name, &path); err != nil {
+		return nil, err
+	}
+	if path == "" {
+		// Every connection to a private in-memory database has its own schema.
+		writer.SetMaxOpenConns(1)
+		return nil, nil
+	}
+	if err := writer.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(mode, "wal") {
+		return nil, nil
+	}
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_query_only=on&_busy_timeout=5000"}
+	db, err := sql.Open("sqlite3", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(2)
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
 }

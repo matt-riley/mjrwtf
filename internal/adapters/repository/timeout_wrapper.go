@@ -44,6 +44,13 @@ func (r *URLRepositoryWithTimeout) Delete(ctx context.Context, shortCode string)
 	return r.wrapped.Delete(ctx, shortCode)
 }
 
+// DeleteByID applies the timeout to accepting the deletion.
+func (r *URLRepositoryWithTimeout) DeleteByID(ctx context.Context, id int64) error {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return r.wrapped.DeleteByID(ctx, id)
+}
+
 // List retrieves URLs with optional filtering and pagination with a timeout
 func (r *URLRepositoryWithTimeout) List(ctx context.Context, createdBy string, limit, offset int) ([]*url.URL, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
