@@ -286,7 +286,7 @@ The image runs migrations automatically on startup via `docker-entrypoint.sh` (i
 
 Ensure `DATABASE_URL` points to a writable SQLite file (for example `/app/data/database.db` with `-v ./data:/app/data`).
 
-If you prefer to run migrations explicitly (e.g., in CI/deploy pipelines), you can run the embedded migrate binary:
+Only the server command runs automatic migrations. Command overrides such as `./migrate status` and `./migrate down` run directly, without applying pending upgrades first. To apply migrations explicitly:
 
 ```bash
 docker run --rm \
