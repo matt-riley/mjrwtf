@@ -171,6 +171,8 @@ Retrieves analytics data for a shortened URL including click counts, geographic 
 
 **Note:** Both `start_time` and `end_time` must be provided together for time range queries. `start_time` must be strictly before `end_time`.
 
+The `by_referrer` map contains up to ten nonempty referrers. Missing referrers are omitted, so counts need not sum to `total_clicks`.
+
 **Response (200 OK) - All-time statistics:**
 ```json
 {
@@ -183,8 +185,7 @@ Retrieves analytics data for a shortened URL including click counts, geographic 
     "DE": 25
   },
   "by_referrer": {
-    "https://twitter.com": 50,
-    "direct": 60
+    "https://twitter.com": 50
   },
   "by_date": {
     "2025-12-20": 30,
@@ -204,8 +205,7 @@ Retrieves analytics data for a shortened URL including click counts, geographic 
     "GB": 20
   },
   "by_referrer": {
-    "https://twitter.com": 30,
-    "direct": 45
+    "https://twitter.com": 30
   },
   "start_time": "2025-11-20T00:00:00Z",
   "end_time": "2025-11-22T23:59:59Z"
