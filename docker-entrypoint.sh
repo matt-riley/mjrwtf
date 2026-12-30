@@ -3,6 +3,8 @@ set -eu
 
 # Ensure the SQLite schema exists before starting the server.
 # Uses embedded goose migrations; requires DATABASE_URL to be set.
-./migrate up
+case "${1:-}" in
+    ./server|/app/server) ./migrate up ;;
+esac
 
 exec "$@"
