@@ -133,15 +133,15 @@ ORDER BY date DESC;
 SELECT COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?;
+  AND clicked_at_utc >= sqlc.arg(start_time)
+  AND clicked_at_utc <= sqlc.arg(end_time);
 
 -- name: GetClicksByCountryInTimeRange :many
 SELECT country, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= sqlc.arg(start_time)
+  AND clicked_at_utc <= sqlc.arg(end_time)
   AND country IS NOT NULL
   AND country != ''
 GROUP BY country
@@ -151,8 +151,8 @@ ORDER BY count DESC;
 SELECT referrer, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= sqlc.arg(start_time)
+  AND clicked_at_utc <= sqlc.arg(end_time)
   AND referrer IS NOT NULL
   AND referrer != ''
 GROUP BY referrer

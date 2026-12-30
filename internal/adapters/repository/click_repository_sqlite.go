@@ -27,7 +27,7 @@ func NewSQLiteClickRepository(db *sql.DB) *SQLiteClickRepository {
 func (r *SQLiteClickRepository) Record(ctx context.Context, c *click.Click) error {
 	result, err := r.queries.RecordClick(ctx, sqliterepo.RecordClickParams{
 		UrlID:          c.URLID,
-		ClickedAt:      c.ClickedAt,
+		ClickedAt:      c.ClickedAt.UTC(),
 		Referrer:       stringToStringPtr(c.Referrer),
 		ReferrerDomain: stringToStringPtr(c.ReferrerDomain),
 		Country:        stringToStringPtr(c.Country),
@@ -100,11 +100,13 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 
 // GetStatsByURLAndTimeRange retrieves statistics for a URL within a time range
 func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, urlID int64, startTime, endTime time.Time) (*click.TimeRangeStats, error) {
-	// Get total count in time range
+	const timestamp = "2006-01-02 15:04:05.999999999"
+	start := startTime.UTC().Format(timestamp)
+	end := endTime.UTC().Format(timestamp)
 	totalCount, err := r.queries.GetTotalClickCountInTimeRange(ctx, sqliterepo.GetTotalClickCountInTimeRangeParams{
-		UrlID:       urlID,
-		ClickedAt:   startTime,
-		ClickedAt_2: endTime,
+		UrlID:     urlID,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 	if err != nil {
 		return nil, mapClickSQLError(err)
@@ -112,9 +114,9 @@ func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, u
 
 	// Get clicks by country in time range
 	countryRows, err := r.queries.GetClicksByCountryInTimeRange(ctx, sqliterepo.GetClicksByCountryInTimeRangeParams{
-		UrlID:       urlID,
-		ClickedAt:   startTime,
-		ClickedAt_2: endTime,
+		UrlID:     urlID,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 	if err != nil {
 		return nil, mapClickSQLError(err)
@@ -129,9 +131,9 @@ func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, u
 
 	// Get clicks by referrer in time range
 	referrerRows, err := r.queries.GetClicksByReferrerInTimeRange(ctx, sqliterepo.GetClicksByReferrerInTimeRangeParams{
-		UrlID:       urlID,
-		ClickedAt:   startTime,
-		ClickedAt_2: endTime,
+		UrlID:     urlID,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 	if err != nil {
 		return nil, mapClickSQLError(err)
