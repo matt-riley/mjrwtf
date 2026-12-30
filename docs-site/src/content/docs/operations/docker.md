@@ -45,7 +45,7 @@ All images support both `linux/amd64` and `linux/arm64` architectures.
 ## Overview
 
 The project includes a multi-stage Dockerfile that:
-- Uses `golang:1.25-alpine` for building (with CGO support for SQLite)
+- Uses `golang:1.27-alpine` for building (with CGO support for SQLite)
 - Uses `alpine:latest` for the runtime image
 - Creates a minimal, secure container (~20-30MB without GeoIP database)
 - Runs as a non-root user for security
@@ -55,7 +55,9 @@ The project includes a multi-stage Dockerfile that:
 
 ### Using Pre-built Images (Recommended)
 
-Production-ready images are automatically built and published to GitHub Container Registry on each release:
+Production-ready images are automatically built and published to GitHub Container Registry on each release.
+
+To rebuild an existing published release, run **Actions → Release artifacts → Run workflow** on `main` with the full tag, such as `mjrwtf-v1.2.3`. This replaces the release assets and publishes the versioned image for both architectures. Only the latest release updates the major, minor and `latest` tags. Check the publishing step locally with `bash scripts/test-release-images.sh` using simulated registry calls.
 
 ```bash
 # Pull a specific version
