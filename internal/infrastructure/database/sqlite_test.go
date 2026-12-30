@@ -11,32 +11,32 @@ func TestNormalizeSQLiteDSN(t *testing.T) {
 		{
 			name: "no query params",
 			in:   "./db.sqlite",
-			want: "./db.sqlite?_journal_mode=WAL&_busy_timeout=5000",
+			want: "./db.sqlite?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL",
 		},
 		{
 			name: "existing query params (no journal mode)",
 			in:   "./db.sqlite?cache=shared",
-			want: "./db.sqlite?cache=shared&_journal_mode=WAL&_busy_timeout=5000",
+			want: "./db.sqlite?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&cache=shared",
 		},
 		{
 			name: "journal mode already set (single param)",
 			in:   "./db.sqlite?_journal_mode=DELETE",
-			want: "./db.sqlite?_journal_mode=DELETE",
+			want: "./db.sqlite?_foreign_keys=on&_journal_mode=DELETE",
 		},
 		{
 			name: "journal mode already set (multiple params)",
 			in:   "./db.sqlite?cache=shared&_journal_mode=WAL",
-			want: "./db.sqlite?cache=shared&_journal_mode=WAL",
+			want: "./db.sqlite?_foreign_keys=on&_journal_mode=WAL&cache=shared",
 		},
 		{
 			name: "substring false positive in value",
 			in:   "./db.sqlite?x=_journal_mode",
-			want: "./db.sqlite?x=_journal_mode&_journal_mode=WAL&_busy_timeout=5000",
+			want: "./db.sqlite?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&x=_journal_mode",
 		},
 		{
 			name: "substring false positive in filename",
 			in:   "./db__journal_mode.sqlite",
-			want: "./db__journal_mode.sqlite?_journal_mode=WAL&_busy_timeout=5000",
+			want: "./db__journal_mode.sqlite?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL",
 		},
 	}
 

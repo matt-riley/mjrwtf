@@ -42,6 +42,21 @@ curl http://localhost:8080/health
 
 Visit `http://localhost:8080` to access the web dashboard.
 
+### Checking existing SQLite databases
+
+The server enforces foreign keys on each connection. This protects future deletions.
+To check an existing database without modifying it, substitute its path below.
+
+```sh
+sqlite3 -readonly ./data/mjrwtf.db 'PRAGMA foreign_key_check;'
+```
+
+An empty result indicates no foreign key violations. Each reported row identifies
+the child table, row ID, parent table and constraint index. Before repairing
+violations, stop writers and back up the database. Review the affected clicks
+and URL statuses, restore verified missing parents from backup or remove confirmed
+orphans in a transaction, then repeat the check.
+
 ## 📚 Documentation
 
 For detailed documentation, visit **[docs.mjr.wtf](https://docs.mjr.wtf)**:
