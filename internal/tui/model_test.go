@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -834,5 +835,35 @@ func TestBrowseTable(t *testing.T) {
 	}
 	if borders != 1 || rows != 1 {
 		t.Fatalf("invalid table: %s", view)
+	}
+}
+
+func TestBrowseViewport(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.loading = false
+	for i := range 20 {
+		m.urls = append(m.urls, tuiURL{ShortCode: fmt.Sprintf("code%02d", i), OriginalURL: "https://example.com"})
+	}
+	m.filterQuery = "code"
+	m.applyFilter()
+	check := func(height int) {
+		t.Helper()
+		next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: height})
+		m = requireModel(t, next)
+		view := ansi.Strip(m.View().Content)
+		if strings.Count(view, "\n")+1 > height || !strings.Contains(view, m.filtered[m.cursor].ShortCode) || height > 1 && !strings.Contains(view, "move") {
+			t.Fatalf("height %d, cursor %d: %s", height, m.cursor, view)
+		}
+	}
+	for range 20 {
+		m.cursorDown()
+		check(12)
+	}
+	check(1)
+	check(8)
+	check(32)
+	for range 20 {
+		m.cursorUp()
+		check(15)
 	}
 }

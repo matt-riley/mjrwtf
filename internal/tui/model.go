@@ -632,6 +632,16 @@ func (m model) View() tea.View {
 	baseLabel := styles.MutedStyle.Render("Base URL:")
 	baseValue := styles.LinkStyle.Render(baseURL)
 
+	if m.showingTable() && ((m.height > 0 && m.height < 12) || (m.width > 0 && m.width < 60)) {
+		body := styles.SelectedRowStyle.Render(m.filtered[m.cursor].ShortCode)
+		if m.height != 1 {
+			body += "\n" + "[j/k] move  [n/p] page  [q] quit"
+		}
+		v := tea.NewView(body)
+		v.AltScreen = true
+		return v
+	}
+
 	body := strings.Join([]string{
 		title,
 		"",
@@ -642,9 +652,13 @@ func (m model) View() tea.View {
 		m.footer(),
 	}, "\n")
 
-	v := tea.NewView(body + "\n")
+	v := tea.NewView(body)
 	v.AltScreen = true
 	return v
+}
+
+func (m model) showingTable() bool {
+	return (m.mode == modeBrowsing || m.mode == modeFiltering) && !m.loading && len(m.filtered) > 0
 }
 
 func (m model) mainLine() string {
@@ -684,8 +698,14 @@ func (m model) mainLine() string {
 			}
 		}
 
-		rows := make([][]string, 0, len(m.filtered))
-		for _, u := range m.filtered {
+		// Reserve eight lines for the surrounding view and three for the table header and borders.
+		visible := len(m.filtered)
+		if m.height > 0 {
+			visible = min(visible, m.height-11)
+		}
+		start := min(max(0, m.cursor-visible/2), len(m.filtered)-visible)
+		rows := make([][]string, 0, visible)
+		for _, u := range m.filtered[start : start+visible] {
 			created := ""
 			if u.CreatedAt != nil {
 				created = u.CreatedAt.Format("2006-01-02 15:04:05")
@@ -709,7 +729,7 @@ func (m model) mainLine() string {
 				switch row {
 				case table.HeaderRow:
 					cell = styles.TitleStyle
-				case m.cursor:
+				case m.cursor - start:
 					cell = styles.SelectedRowStyle
 				}
 				cell = cell.Padding(0, 1)
@@ -834,6 +854,9 @@ func (m model) footer() string {
 		hintsLine = "[enter/y] confirm  [esc/n] cancel  [q] quit"
 	}
 
+	if m.showingTable() && m.width > 0 && m.width < len(hintsLine) {
+		hintsLine = "[j/k] move  [n/p] page  [/] filter  [r] refresh  [q] quit"
+	}
 	if m.createLoading || m.deleteLoading {
 		hintsLine = "[ctrl+c] quit"
 	}
