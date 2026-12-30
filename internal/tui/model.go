@@ -292,12 +292,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analyticsRangeFocus = 0
 
 				if m.analyticsStartTime != nil {
-					m.analyticsStartInput.SetValue(m.analyticsStartTime.UTC().Format(time.RFC3339))
+					m.analyticsStartInput.SetValue(m.analyticsStartTime.UTC().Format(time.RFC3339Nano))
 				} else {
 					m.analyticsStartInput.SetValue("")
 				}
 				if m.analyticsEndTime != nil {
-					m.analyticsEndInput.SetValue(m.analyticsEndTime.UTC().Format(time.RFC3339))
+					m.analyticsEndInput.SetValue(m.analyticsEndTime.UTC().Format(time.RFC3339Nano))
 				} else {
 					m.analyticsEndInput.SetValue("")
 				}
@@ -983,7 +983,7 @@ func (m model) analyticsLines() []string {
 
 	rangeLabel := "Time range: all-time"
 	if m.analyticsStartTime != nil && m.analyticsEndTime != nil {
-		rangeLabel = fmt.Sprintf("Time range: %s → %s", m.analyticsStartTime.UTC().Format(time.RFC3339), m.analyticsEndTime.UTC().Format(time.RFC3339))
+		rangeLabel = fmt.Sprintf("Time range: %s → %s", m.analyticsStartTime.UTC().Format(time.RFC3339Nano), m.analyticsEndTime.UTC().Format(time.RFC3339Nano))
 	}
 
 	headerLines := []string{

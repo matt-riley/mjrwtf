@@ -1033,3 +1033,41 @@ func TestAnalyticsRangeDraft(t *testing.T) {
 		t.Fatal("range retained")
 	}
 }
+
+func TestAnalyticsRangeRoundTrip(t *testing.T) {
+	for _, tc := range []struct{ from, to, wantFrom, wantTo string }{
+		{"2026-03-01T12:00:00.100Z", "2026-03-01T12:00:00.900Z", "2026-03-01T12:00:00.1Z", "2026-03-01T12:00:00.9Z"},
+		{"2026-03-01T13:00:00+01:00", "2026-03-01T13:01:00+01:00", "2026-03-01T12:00:00Z", "2026-03-01T12:01:00Z"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Get("start_time") != tc.wantFrom || q.Get("end_time") != tc.wantTo {
+				t.Errorf("range: %v", q)
+			}
+			_, _ = io.WriteString(w, "{}")
+		}))
+		t.Cleanup(srv.Close)
+		m := newModel(tui_config.Config{BaseURL: srv.URL, Token: "t"}, nil)
+		m.mode = modeAnalyticsTimeRange
+		m.analyticsShortCode = "abc123"
+		m.analyticsRangeFocus = 1
+		m.analyticsStartInput.SetValue(tc.from)
+		m.analyticsEndInput.SetValue(tc.to)
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		m = requireModel(t, next)
+		batch, ok := cmd().(tea.BatchMsg)
+		if !ok {
+			t.Fatal("missing request")
+		}
+		next, _ = m.Update(batch[1]())
+		m = requireModel(t, next)
+		if !strings.Contains(m.analyticsView(), tc.wantFrom+" → "+tc.wantTo) {
+			t.Fatal(m.analyticsView())
+		}
+		next, _ = m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
+		m = requireModel(t, next)
+		if m.analyticsStartInput.Value() != tc.wantFrom || m.analyticsEndInput.Value() != tc.wantTo {
+			t.Fatal(m.View().Content)
+		}
+	}
+}
