@@ -225,22 +225,22 @@ func TestCreateURLCmd_APIError(t *testing.T) {
 	}
 }
 
-func TestModel_Update_CreateURLMsg_ErrorResetsMode(t *testing.T) {
-	m := newModel(tui_config.Config{BaseURL: "http://example", Token: "abcdef"}, nil)
-	m.loading = false
-	m.mode = modeCreating
-	m.createInput.SetValue("https://example.com")
-
-	m2, _ := m.Update(createURLMsg{err: &client.APIError{StatusCode: 401, Message: "Unauthorized"}})
-	mm := requireModel(t, m2)
-	if mm.mode != modeBrowsing {
-		t.Fatalf("mode=%v", mm.mode)
-	}
-	if mm.createInput.Value() != "" {
-		t.Fatalf("expected createInput cleared")
-	}
-	if !strings.Contains(mm.status, "Create failed") {
-		t.Fatalf("status=%q", mm.status)
+func TestModel_Update_CreateURLMsg_ErrorPreservesInput(t *testing.T) {
+	for _, err := range []error{&client.APIError{StatusCode: 401, Message: "Unauthorized"}, errors.New("offline"), nil} {
+		m := newModel(tui_config.Config{}, nil)
+		m.mode = modeCreating
+		m.createLoading = true
+		m.createInput.SetValue("https://example.com")
+		next, _ := m.Update(createURLMsg{err: err})
+		mm := requireModel(t, next)
+		if mm.mode != modeCreating || !mm.createInput.Focused() || mm.createInput.Value() != "https://example.com" || !strings.Contains(mm.status, "Create failed") {
+			t.Fatal(mm.status)
+		}
+		next, _ = mm.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+		mm = requireModel(t, next)
+		if mm.mode != modeBrowsing || mm.createInput.Value() != "" {
+			t.Fatal("cancel failed")
+		}
 	}
 }
 
@@ -691,7 +691,11 @@ func TestPendingMutation(t *testing.T) {
 				close(release)
 				released = true
 				update(<-result)
-				if m.mode != modeBrowsing || m.createLoading || m.deleteLoading || strings.Contains(m.status, "failed") != fail {
+				expectedMode := modeBrowsing
+				if fail && operation == "Create" {
+					expectedMode = modeCreating
+				}
+				if m.mode != expectedMode || m.createLoading || m.deleteLoading || strings.Contains(m.status, "failed") != fail {
 					t.Fatal(m.status)
 				}
 			})

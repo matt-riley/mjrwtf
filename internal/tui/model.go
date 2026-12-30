@@ -188,6 +188,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch msg.String() {
 			case "esc":
 				m.mode = modeBrowsing
+				m.createInput.SetValue("")
+				m.createInput.Blur()
 				m.status = "Create cancelled"
 				return m, nil
 			case "enter":
@@ -536,18 +538,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.status = fmt.Sprintf("Create failed: %v", msg.err)
 			}
-			m.mode = modeBrowsing
-			m.createInput.SetValue("")
-			return m, nil
+			return m, m.createInput.Focus()
 		}
 		if msg.resp == nil {
 			m.status = "Create failed: empty response"
-			m.mode = modeBrowsing
-			m.createInput.SetValue("")
-			return m, nil
+			return m, m.createInput.Focus()
 		}
 
 		m.mode = modeBrowsing
+		m.createInput.Blur()
 		m.createInput.SetValue("")
 		if err := clipboardWriteAll(msg.resp.ShortURL); err != nil {
 			m.status = fmt.Sprintf("Created: %s (copy failed: %v)", msg.resp.ShortURL, err)
