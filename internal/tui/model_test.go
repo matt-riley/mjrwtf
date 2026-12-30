@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -958,6 +959,30 @@ func TestPageOffsets(t *testing.T) {
 				m = requireModel(t, next)
 				load(cmd, expected)
 			}
+		}
+	}
+}
+
+func TestInitialListError(t *testing.T) {
+	for _, err := range []error{&client.APIError{StatusCode: 401, Message: "Unauthorized"}, errors.New("connection refused")} {
+		m := newModel(tui_config.Config{}, nil)
+		next, _ := m.Update(listURLsMsg{err: err})
+		m = requireModel(t, next)
+		panel := m.mainLine()
+		if strings.Contains(panel, "No URLs yet") || !strings.Contains(panel, err.Error()) || !strings.Contains(panel, "[r]") {
+			t.Fatal(panel)
+		}
+		next, _ = m.Update(listURLsMsg{})
+		m = requireModel(t, next)
+		if !strings.Contains(m.mainLine(), "No URLs yet") {
+			t.Fatal(m.mainLine())
+		}
+		next, _ = m.Update(listURLsMsg{urls: []tuiURL{{ShortCode: "abc123"}}, total: 1})
+		m = requireModel(t, next)
+		next, _ = m.Update(listURLsMsg{err: err})
+		m = requireModel(t, next)
+		if !strings.Contains(m.mainLine(), "abc123") || !strings.Contains(m.status, "List failed") {
+			t.Fatal(m.View().Content)
 		}
 	}
 }
