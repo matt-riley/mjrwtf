@@ -598,7 +598,6 @@ func cleanEnv() {
 	os.Unsetenv("TAILSCALE_HOSTNAME")
 	os.Unsetenv("TAILSCALE_AUTH_KEY")
 	os.Unsetenv("TAILSCALE_STATE_DIR")
-	os.Unsetenv("TAILSCALE_FUNNEL_ENABLED")
 	os.Unsetenv("TAILSCALE_CONTROL_URL")
 }
 
@@ -623,9 +622,6 @@ func TestLoadConfig_TailscaleDefaults(t *testing.T) {
 	}
 	if config.TailscaleStateDir != "" {
 		t.Errorf("Expected default TailscaleStateDir to be empty, got: %s", config.TailscaleStateDir)
-	}
-	if config.TailscaleFunnelEnabled {
-		t.Error("Expected default TailscaleFunnelEnabled to be false")
 	}
 	if config.TailscaleControlURL != "" {
 		t.Errorf("Expected default TailscaleControlURL to be empty, got: %s", config.TailscaleControlURL)
@@ -700,7 +696,6 @@ func TestLoadConfig_TailscaleWithAuthKeyAndControlURL(t *testing.T) {
 	os.Setenv("TAILSCALE_STATE_DIR", "/var/lib/tailscale")
 	os.Setenv("TAILSCALE_AUTH_KEY", "tskey-auth-xxx")
 	os.Setenv("TAILSCALE_CONTROL_URL", "https://controlplane.tailscale.com")
-	os.Setenv("TAILSCALE_FUNNEL_ENABLED", "true")
 	defer cleanEnv()
 
 	config, err := LoadConfig()
@@ -713,9 +708,6 @@ func TestLoadConfig_TailscaleWithAuthKeyAndControlURL(t *testing.T) {
 	}
 	if config.TailscaleControlURL != "https://controlplane.tailscale.com" {
 		t.Errorf("Expected TailscaleControlURL, got: %s", config.TailscaleControlURL)
-	}
-	if !config.TailscaleFunnelEnabled {
-		t.Error("Expected TailscaleFunnelEnabled to be true")
 	}
 }
 

@@ -70,12 +70,11 @@ type Config struct {
 	URLStatusCheckerArchiveRecheckInterval time.Duration
 
 	// Tailscale configuration
-	TailscaleEnabled       bool   // Enable Tailscale tsnet server (default: false)
-	TailscaleHostname      string // Hostname to register with Tailscale (required when enabled)
-	TailscaleAuthKey       string // Tailscale auth key for automatic authentication (optional)
-	TailscaleStateDir      string // Directory for Tailscale state storage (required when enabled)
-	TailscaleFunnelEnabled bool   // Enable Tailscale Funnel for public HTTPS (default: false)
-	TailscaleControlURL    string // Custom Tailscale control plane URL (optional, for headscale)
+	TailscaleEnabled    bool   // Enable Tailscale tsnet server (default: false)
+	TailscaleHostname   string // Hostname to register with Tailscale (required when enabled)
+	TailscaleAuthKey    string // Tailscale auth key for automatic authentication (optional)
+	TailscaleStateDir   string // Directory for Tailscale state storage (required when enabled)
+	TailscaleControlURL string // Custom Tailscale control plane URL (optional, for headscale)
 }
 
 // LoadConfig loads configuration from environment variables and .env file
@@ -163,10 +162,6 @@ func LoadConfig() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	tailscaleFunnelEnabled, err := getEnvAsBool("TAILSCALE_FUNNEL_ENABLED", false)
-	if err != nil {
-		return nil, err
-	}
 
 	authTokens, err := getEnvAuthTokens()
 	if err != nil {
@@ -203,12 +198,11 @@ func LoadConfig() (*Config, error) {
 		URLStatusCheckerArchiveLookupEnabled:   urlStatusCheckerArchiveLookupEnabled,
 		URLStatusCheckerArchiveRecheckInterval: urlStatusCheckerArchiveRecheckInterval,
 
-		TailscaleEnabled:       tailscaleEnabled,
-		TailscaleHostname:      getEnv("TAILSCALE_HOSTNAME", ""),
-		TailscaleAuthKey:       getEnv("TAILSCALE_AUTH_KEY", ""),
-		TailscaleStateDir:      getEnv("TAILSCALE_STATE_DIR", ""),
-		TailscaleFunnelEnabled: tailscaleFunnelEnabled,
-		TailscaleControlURL:    getEnv("TAILSCALE_CONTROL_URL", ""),
+		TailscaleEnabled:    tailscaleEnabled,
+		TailscaleHostname:   getEnv("TAILSCALE_HOSTNAME", ""),
+		TailscaleAuthKey:    getEnv("TAILSCALE_AUTH_KEY", ""),
+		TailscaleStateDir:   getEnv("TAILSCALE_STATE_DIR", ""),
+		TailscaleControlURL: getEnv("TAILSCALE_CONTROL_URL", ""),
 	}
 
 	// Validate required configuration

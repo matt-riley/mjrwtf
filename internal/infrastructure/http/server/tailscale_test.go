@@ -2,12 +2,16 @@ package server
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/http/middleware"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/tailscale"
+	"github.com/stretchr/testify/require"
 )
 
 // mockWhoIsClient is a mock implementation of middleware.WhoIsClient for testing.
@@ -445,4 +449,42 @@ func TestServer_WithTailscaleServer_EnablesTailscaleAuth(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected Tailscale auth to allow request, got status %d", rec.Code)
 	}
+}
+
+func TestTailscaleListeners(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	cfg := testConfig()
+	cfg.TailscaleEnabled = true
+	client := &mockWhoIsClient{profile: &middleware.TailscaleUserProfile{LoginName: "alice@example.com"}}
+	srv, err := New(cfg, db, testLogger(), WithTailscaleServer(&tailscale.Server{}), WithTailscaleClient(client))
+	require.NoError(t, err)
+	defer stopFixture(t, srv)
+	public, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer public.Close()
+	private, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer private.Close()
+	srv.listen = func(string, string) (net.Listener, error) { return public, nil }
+	srv.tailnetListen = func(string, string) (net.Listener, error) { return private, nil }
+	done := make(chan error, 1)
+	go func() { done <- srv.Start() }()
+	browser := &http.Client{Timeout: 3 * time.Second}
+	for _, ln := range []net.Listener{private, public} {
+		for _, path := range []string{"/health", "/dashboard", "/api/urls"} {
+			resp, err := browser.Get("http://" + ln.Addr().String() + path)
+			require.NoError(t, err)
+			_, err = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			require.NoError(t, err)
+			want := http.StatusOK
+			if ln == public && path != "/health" {
+				want = http.StatusNotFound
+			}
+			require.Equal(t, want, resp.StatusCode, path)
+		}
+	}
+	stopFixture(t, srv)
+	require.ErrorIs(t, <-done, http.ErrServerClosed)
 }

@@ -56,6 +56,7 @@ type Server struct {
 	redirectUseCase  *application.RedirectURLUseCase
 	urlStatusChecker *application.URLStatusChecker
 	tailscaleServer  *tailscale.Server
+	tailnetListen    func(string, string) (net.Listener, error)
 	tailscaleClient  middleware.WhoIsClient
 
 	bgCtx    context.Context
@@ -76,6 +77,9 @@ func WithTailscaleClient(client middleware.WhoIsClient) ServerOption {
 func WithTailscaleServer(tsServer *tailscale.Server) ServerOption {
 	return func(s *Server) {
 		s.tailscaleServer = tsServer
+		if tsServer != nil {
+			s.tailnetListen = tsServer.Listen
+		}
 	}
 }
 
@@ -197,6 +201,27 @@ func (s *Server) setupRoutes() error {
 	s.setupRedirectRoutes(h.redirectHandler, redirectRateLimiter)
 
 	s.setupAPIRoutes(h.urlHandler, h.analyticsHandler, apiRateLimiter)
+
+	if s.tailscaleServer != nil {
+		// Select routes by listener, never by client-supplied host or forwarding headers.
+		public := chi.NewRouter()
+		public.Use(s.router.Middlewares()...)
+		public.Get("/", h.pageHandler.Home)
+		public.Get("/health", s.healthCheckHandler)
+		public.Get("/ready", s.readyCheckHandler)
+		public.With(redirectRateLimiter.Middleware).Get("/{shortCode}", h.redirectHandler.Redirect)
+		s.httpServer.BaseContext = func(ln net.Listener) context.Context {
+			_, private := ln.(*tailnetListener)
+			return context.WithValue(context.Background(), tailnetKey{}, private)
+		}
+		s.httpServer.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Context().Value(tailnetKey{}) == true {
+				s.router.ServeHTTP(w, r)
+				return
+			}
+			public.ServeHTTP(w, r)
+		})
+	}
 
 	return nil
 }
@@ -422,6 +447,9 @@ func (s *Server) readyCheckHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`{"status":"ready"}`))
 }
 
+type tailnetListener struct{ net.Listener }
+type tailnetKey struct{}
+
 // Start starts the HTTP server
 func (s *Server) Start() error {
 	listener, err := s.listen("tcp", s.httpServer.Addr)
@@ -429,12 +457,33 @@ func (s *Server) Start() error {
 		return fmt.Errorf("listen: %w", err)
 	}
 
+	var private net.Listener
+	if s.tailscaleServer != nil {
+		private, err = s.tailnetListen("tcp", s.httpServer.Addr)
+		if err != nil {
+			_ = listener.Close()
+			return fmt.Errorf("listen on tailnet: %w", err)
+		}
+	}
 	if s.urlStatusChecker != nil {
 		s.urlStatusChecker.Start(s.bgCtx)
 	}
 
 	s.logger.Info().Str("addr", s.httpServer.Addr).Msg("starting HTTP server")
-	return s.httpServer.Serve(listener)
+	if private == nil {
+		return s.httpServer.Serve(listener)
+	}
+	results := make(chan error, 2)
+	go func() { results <- s.httpServer.Serve(&tailnetListener{private}) }()
+	go func() { results <- s.httpServer.Serve(listener) }()
+	first := <-results
+	// Close the sibling listener if either accept loop unexpectedly exits.
+	_ = listener.Close()
+	_ = private.Close()
+	if second := <-results; first == nil {
+		return second
+	}
+	return first
 }
 
 // Shutdown gracefully shuts down the server
