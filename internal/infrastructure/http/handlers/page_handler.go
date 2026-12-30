@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -270,6 +271,13 @@ func (h *PageHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte("Error rendering page"))
 		}
+		return
+	}
+
+	// A bookmark or a deletion can leave the requested offset beyond the final page.
+	if len(resp.URLs) == 0 && resp.Total > 0 && offset >= resp.Total {
+		lastOffset := (resp.Total - 1) / limit * limit
+		http.Redirect(w, r, fmt.Sprintf("/dashboard?limit=%d&offset=%d", limit, lastOffset), http.StatusFound)
 		return
 	}
 
