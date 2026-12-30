@@ -56,18 +56,6 @@ the indicated directory, not at the Go module root.
 Use Conventional Commits; Release Please uses them for versioning. Reference
 related issues in the PR (e.g. `Closes #123`) and request maintainer review.
 
-This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
-
-## Quick Reference
-
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --status in_progress  # Claim work
-bd close <id>         # Complete work
-bd sync               # Sync with git
-```
-
 ## Landing the Plane (Session Completion)
 
 For an authorized landing, complete all steps below. If the task is read-only or local-only, do not publish changes; report what remains local.
@@ -80,7 +68,6 @@ For an authorized landing, complete all steps below. If the task is read-only or
 4. **PUSH TO REMOTE** - This is MANDATORY:
    ```bash
    git pull --rebase
-   bd sync
    git push
    git status  # MUST show "up to date with origin"
    ```
