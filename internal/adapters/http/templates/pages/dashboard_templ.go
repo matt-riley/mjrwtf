@@ -190,7 +190,7 @@ func dashboardContent(urls []application.URLResponse, shortURL func(string) stri
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</p></div><div class=\"text-blue-600 text-4xl\" role=\"img\" aria-label=\"Links\">🔗</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Total Clicks</p><p class=\"text-3xl font-bold text-gray-900\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</p></div><div class=\"text-blue-600 text-4xl\" role=\"img\" aria-label=\"Links\">🔗</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Clicks on this page</p><p class=\"text-3xl font-bold text-gray-900\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -203,7 +203,7 @@ func dashboardContent(urls []application.URLResponse, shortURL func(string) stri
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</p></div><div class=\"text-green-600 text-4xl\" role=\"img\" aria-label=\"Chart\">📊</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Avg. Clicks/URL</p><p class=\"text-3xl font-bold text-gray-900\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</p></div><div class=\"text-green-600 text-4xl\" role=\"img\" aria-label=\"Chart\">📊</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Average clicks per URL on this page</p><p class=\"text-3xl font-bold text-gray-900\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
