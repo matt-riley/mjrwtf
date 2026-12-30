@@ -181,7 +181,6 @@ func (s *Server) setupRoutes() error {
 	redirectRateLimiter, apiRateLimiter := s.setupRateLimiters()
 
 	s.setupHealthRoutes()
-	s.setupMetricsRoutes()
 
 	h, err := s.buildHandlers()
 	if err != nil {
@@ -237,18 +236,33 @@ func (s *Server) setupHealthRoutes() {
 	s.router.Get("/ready", s.readyCheckHandler)
 }
 
-func (s *Server) setupMetricsRoutes() {
+func (s *Server) setupMetricsRoutes(urls url.Repository) {
+	// Read persisted state so concurrent deletes and other server instances cannot skew the gauge.
+	refreshActiveURLs := func(ctx context.Context) {
+		count, err := urls.Count(ctx, "")
+		if err != nil {
+			s.logger.Warn().Err(err).Msg("failed to count active URLs")
+			return
+		}
+		s.metrics.SetActiveURLs(float64(count))
+	}
+	refreshActiveURLs(context.Background())
+	metricsHandler := s.metrics.Handler()
+	scrape := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		refreshActiveURLs(r.Context())
+		metricsHandler.ServeHTTP(w, r)
+	})
 	// Prometheus metrics endpoint
 	// Note: Authentication can be enabled via METRICS_AUTH_ENABLED environment variable.
 	// In production, either enable authentication or restrict access via network policies/reverse proxy.
 	// The endpoint exposes operational metrics (request rates, error rates, etc.)
 	// which may be sensitive. Apply authentication if exposed to the public internet.
 	if s.config.MetricsAuthEnabled {
-		s.router.With(middleware.Auth(s.config.ActiveAuthTokens())).Handle("/metrics", s.metrics.Handler())
+		s.router.With(middleware.Auth(s.config.ActiveAuthTokens())).Handle("/metrics", scrape)
 		return
 	}
 
-	s.router.Handle("/metrics", s.metrics.Handler())
+	s.router.Handle("/metrics", scrape)
 }
 
 func (s *Server) buildHandlers() (*routeHandlers, error) {
@@ -267,6 +281,8 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	// Wrap repositories with timeout middleware to ensure all database operations have bounded execution time
 	urlRepo = repository.NewURLRepositoryWithTimeout(urlRepo, dbTimeout)
 	clickRepo = repository.NewClickRepositoryWithTimeout(clickRepo, dbTimeout)
+
+	s.setupMetricsRoutes(urlRepo)
 
 	// Initialize URL generator
 	generator, err := url.NewGenerator(urlRepo, url.DefaultGeneratorConfig())
