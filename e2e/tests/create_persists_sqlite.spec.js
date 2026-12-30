@@ -284,4 +284,46 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       timeout: DB_WRITE_PROPAGATION_TIMEOUT_MS,
     });
   });
+
+  test('dashboard deletes only the confirmed link and handles errors', async ({ page }) => {
+    const origin = `http://127.0.0.1:${ctx.hostPort}`;
+    await page.goto(origin + '/login');
+    await page.fill('#auth_token', ctx.authToken);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(origin + '/dashboard');
+    const codes = [];
+    for (const name of ['keep', 'remove']) {
+      const response = await page.request.post(origin + '/api/urls', {
+        data: { original_url: 'https://example.com/' + name },
+      });
+      expect(response.status()).toBe(201);
+      codes.push((await response.json()).short_code);
+    }
+    await page.reload();
+    const row = code => page.locator('#url-row-' + code);
+    const dialog = page.locator('#delete-modal');
+    const confirm = dialog.getByRole('button', { name: 'Delete' });
+    const requests = [];
+    page.on('request', request => {
+      if (request.method() === 'DELETE') requests.push(request.url());
+    });
+    await row(codes[0]).getByText('Delete').click();
+    await dialog.getByText('Cancel').click();
+    await expect(dialog).toHaveClass(/hidden/);
+    expect(requests).toEqual([]);
+
+    const target = origin + '/api/urls/' + codes[1];
+    await row(codes[1]).getByText('Delete').click();
+    await page.route(target, route => route.fulfill({ status: 500 }), { times: 1 });
+    await confirm.click();
+    await expect(dialog.getByRole('alert')).toContainText('Could not delete', { timeout: 5000 });
+    await expect(row(codes[1])).toBeVisible();
+    await Promise.all([page.waitForEvent('load'), confirm.click()]);
+    expect(requests).toEqual([target, target]);
+    await expect(dialog).toHaveClass(/hidden/);
+    await expect(row(codes[1])).toHaveCount(0);
+    await expect(row(codes[0])).toBeVisible();
+    await expect(page.getByText('Total URLs').locator('..').locator('p').last())
+      .toHaveText(String(await page.locator('tr[data-short-code]').count()));
+  });
 });
