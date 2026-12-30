@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.11.13](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.12...mjrwtf-v0.11.13) (2026-12-30)
+
+
+### Bug Fixes
+
+* **analytics:** compare click ranges by UTC instant ([#643](https://github.com/matt-riley/mjrwtf/issues/643)) ([4eb7742](https://github.com/matt-riley/mjrwtf/commit/4eb77427d6b666f134c3d3fecc938dcea31410db))
+* **analytics:** populate redirect countries from GeoIP ([#663](https://github.com/matt-riley/mjrwtf/issues/663)) ([1a6b5c1](https://github.com/matt-riley/mjrwtf/commit/1a6b5c1289b2df0e5e704f914a04fbd7cab1c384))
+* **analytics:** read totals and breakdowns in one snapshot ([#665](https://github.com/matt-riley/mjrwtf/issues/665)) ([f3a2c5c](https://github.com/matt-riley/mjrwtf/commit/f3a2c5cfa1e07574ec44bbc8b1ad3667cac378dd))
+* **compose:** forward the public short link origin ([#640](https://github.com/matt-riley/mjrwtf/issues/640)) ([4ec4513](https://github.com/matt-riley/mjrwtf/commit/4ec4513660cffed7700d26c96e8c632aec6e9c9b))
+* **dashboard:** clarify the scope of paginated click summaries ([#671](https://github.com/matt-riley/mjrwtf/issues/671)) ([9566a21](https://github.com/matt-riley/mjrwtf/commit/9566a21fe34e2e261ef34c7ac15fd30b7ff477e6))
+* **dashboard:** copy the canonical public short URL ([#648](https://github.com/matt-riley/mjrwtf/issues/648)) ([36f6ae2](https://github.com/matt-riley/mjrwtf/commit/36f6ae27a71f77472a8916493ff35fc073df22d9))
+* **dashboard:** delete the confirmed link and refresh totals ([#639](https://github.com/matt-riley/mjrwtf/issues/639)) ([b015e00](https://github.com/matt-riley/mjrwtf/commit/b015e00295ccfee6011b48a5b2c87dd2c3459b54))
+* **database:** apply DB_TIMEOUT to URL status operations ([#678](https://github.com/matt-riley/mjrwtf/issues/678)) ([1abcadf](https://github.com/matt-riley/mjrwtf/commit/1abcadfb8a91782eb57a56a0f70e0190edc148ef))
+* **database:** enforce SQLite foreign keys on every connection ([#638](https://github.com/matt-riley/mjrwtf/issues/638)) ([9da9d40](https://github.com/matt-riley/mjrwtf/commit/9da9d40272372fdcdd33d25beb61a84cbac5bc47))
+* **deps:** update weekly minor and pin updates ([#593](https://github.com/matt-riley/mjrwtf/issues/593)) ([357dfb2](https://github.com/matt-riley/mjrwtf/commit/357dfb27473afeab0cee036222f1ad21b5492fa1))
+* **e2e:** pass migration arguments directly on clean checkouts ([#661](https://github.com/matt-riley/mjrwtf/issues/661)) ([df8a491](https://github.com/matt-riley/mjrwtf/commit/df8a491767eca7462594b4894e3296bb04f0d369))
+* **http:** observe recovered responses in metrics and logs ([#687](https://github.com/matt-riley/mjrwtf/issues/687)) ([0997533](https://github.com/matt-riley/mjrwtf/commit/0997533c8eca9f43f36382c11c1585c303d35f3c))
+* **metrics:** report persisted URL counts and successful redirects ([#686](https://github.com/matt-riley/mjrwtf/issues/686)) ([59584b9](https://github.com/matt-riley/mjrwtf/commit/59584b9d1301a4e38c514684a97f181797f21b47))
+* **openapi:** document actual redirect and throttle responses ([#679](https://github.com/matt-riley/mjrwtf/issues/679)) ([3ee741b](https://github.com/matt-riley/mjrwtf/commit/3ee741beaf389690f4ae7d6bbbad878a4d086ca6))
+* **release:** publish and verify assets directly from the release tag ([#667](https://github.com/matt-riley/mjrwtf/issues/667)) ([14e0d19](https://github.com/matt-riley/mjrwtf/commit/14e0d19c22c0c31330ed28247e4579071c63e9cc))
+* **server:** drain redirects before stopping click workers ([#642](https://github.com/matt-riley/mjrwtf/issues/642)) ([ad29d9e](https://github.com/matt-riley/mjrwtf/commit/ad29d9e102b4fe9e305900c938905bf25ed90226))
+* **tui:** ignore stale responses and preserve active editors ([#644](https://github.com/matt-riley/mjrwtf/issues/644)) ([66ac13b](https://github.com/matt-riley/mjrwtf/commit/66ac13b886887ac1d1c70d1572f4e01f26c0d387))
+* **tui:** keep dispatched mutations pending until completion ([#630](https://github.com/matt-riley/mjrwtf/issues/630)) ([42a61f6](https://github.com/matt-riley/mjrwtf/commit/42a61f6e3a6c4ede8e72592eacc71b0ab121d1e3))
+* **tui:** route paste events to the active editor ([#652](https://github.com/matt-riley/mjrwtf/issues/652)) ([da85537](https://github.com/matt-riley/mjrwtf/commit/da85537c25fc268c8729e7aac3c83747d6915f50))
+* **tui:** scope browsing shortcuts to browsing mode ([#628](https://github.com/matt-riley/mjrwtf/issues/628)) ([e579a42](https://github.com/matt-riley/mjrwtf/commit/e579a425884c1b7abb5e16ffe0ea76c18ec69b7e))
+* **url:** retry insert conflicts and skip reserved routes ([#669](https://github.com/matt-riley/mjrwtf/issues/669)) ([e7fecfc](https://github.com/matt-riley/mjrwtf/commit/e7fecfc066bd5814c7b3dc6e0c71d64e935c983c))
+* **urls:** batch click counts and propagate query failures ([#672](https://github.com/matt-riley/mjrwtf/issues/672)) ([6ca11eb](https://github.com/matt-riley/mjrwtf/commit/6ca11eb90f3ea036884a374f0b8dea4a8651e69f))
+* **url:** validate hostname and explicit port before storage ([#641](https://github.com/matt-riley/mjrwtf/issues/641)) ([ab90230](https://github.com/matt-riley/mjrwtf/commit/ab902306b0a20dfec163d8d2a12f5b5510971eff))
+
 ## [0.11.12](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.11...mjrwtf-v0.11.12) (2026-12-30)
 
 
