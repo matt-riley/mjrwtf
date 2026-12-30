@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.11.14](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.13...mjrwtf-v0.11.14) (2026-12-30)
+
+
+### Bug Fixes
+
+* **analytics:** describe denied read access in the forbidden response ([#708](https://github.com/matt-riley/mjrwtf/issues/708)) ([820eccc](https://github.com/matt-riley/mjrwtf/commit/820eccc661535428a6fd59bb94a9baddb086263e)), closes [#631](https://github.com/matt-riley/mjrwtf/issues/631)
+* **dashboard:** announce clipboard completion on the correct row and guard stale feedback ([#727](https://github.com/matt-riley/mjrwtf/issues/727)) ([2ba052f](https://github.com/matt-riley/mjrwtf/commit/2ba052f35b6a24f613206a3bab51a2ae97a21d5d)), closes [#653](https://github.com/matt-riley/mjrwtf/issues/653)
+* **dashboard:** contain modal focus and restore it after cancellation or deletion ([#726](https://github.com/matt-riley/mjrwtf/issues/726)) ([5d15bd2](https://github.com/matt-riley/mjrwtf/commit/5d15bd23d7001c0ceae320078626cc53ee974d0a)), closes [#651](https://github.com/matt-riley/mjrwtf/issues/651)
+* **dashboard:** direct desktop and mobile API navigation to the documentation ([#728](https://github.com/matt-riley/mjrwtf/issues/728)) ([aa9894a](https://github.com/matt-riley/mjrwtf/commit/aa9894ab23acc3bdbdfcf13c5e1a1f6333954a5c)), closes [#683](https://github.com/matt-riley/mjrwtf/issues/683)
+* **dashboard:** redirect stale offsets to the last populated page ([#725](https://github.com/matt-riley/mjrwtf/issues/725)) ([f48c2b4](https://github.com/matt-riley/mjrwtf/commit/f48c2b4147d9bef2a7bf17d623a7643a89d040b0)), closes [#650](https://github.com/matt-riley/mjrwtf/issues/650)
+* **deploy:** document and exercise release image recovery ([#700](https://github.com/matt-riley/mjrwtf/issues/700)) ([1ceb79d](https://github.com/matt-riley/mjrwtf/commit/1ceb79dc38557b3e991eb1d22b572e35bf754cbf)), closes [#677](https://github.com/matt-riley/mjrwtf/issues/677)
+* **deploy:** forward documented server settings through Compose ([#691](https://github.com/matt-riley/mjrwtf/issues/691)) ([cf7e24c](https://github.com/matt-riley/mjrwtf/commit/cf7e24c140536625bf8f06fe33b7230579063a85)), closes [#675](https://github.com/matt-riley/mjrwtf/issues/675)
+* **docker:** forward database and background worker tuning ([#690](https://github.com/matt-riley/mjrwtf/issues/690)) ([c9b9d59](https://github.com/matt-riley/mjrwtf/commit/c9b9d592be2a7169f7431d7464be54e48e33f632)), closes [#662](https://github.com/matt-riley/mjrwtf/issues/662)
+* **docker:** preserve unset credentials in Compose ([#689](https://github.com/matt-riley/mjrwtf/issues/689)) ([826a6c4](https://github.com/matt-riley/mjrwtf/commit/826a6c4861262580b9a25a67c9221a72960bf526)), closes [#629](https://github.com/matt-riley/mjrwtf/issues/629)
+* **docker:** probe the runtime server port ([#699](https://github.com/matt-riley/mjrwtf/issues/699)) ([135e521](https://github.com/matt-riley/mjrwtf/commit/135e52133042995b8688abe4c5d6125718f224df)), closes [#634](https://github.com/matt-riley/mjrwtf/issues/634)
+* **docker:** run migrations only for server startup ([#698](https://github.com/matt-riley/mjrwtf/issues/698)) ([487fbb9](https://github.com/matt-riley/mjrwtf/commit/487fbb9ab12825e7b802709ef30954e2d7245a10)), closes [#633](https://github.com/matt-riley/mjrwtf/issues/633)
+* **http:** support HEAD probes without recording clicks ([#723](https://github.com/matt-riley/mjrwtf/issues/723)) ([3d6cc8d](https://github.com/matt-riley/mjrwtf/commit/3d6cc8d40541d398a12610a744a668b0aeb3328b)), closes [#680](https://github.com/matt-riley/mjrwtf/issues/680)
+* **migrate:** respect custom directory when creating migrations ([#706](https://github.com/matt-riley/mjrwtf/issues/706)) ([25e3ef7](https://github.com/matt-riley/mjrwtf/commit/25e3ef74c406fe7227c1ea4b86c87b2bc38440f0)), closes [#635](https://github.com/matt-riley/mjrwtf/issues/635)
+* **redirect:** preserve confirmed gone status through transient failures ([#709](https://github.com/matt-riley/mjrwtf/issues/709)) ([229f9fe](https://github.com/matt-riley/mjrwtf/commit/229f9fe0bec8cdbb56b3e4558c151c7509b83856)), closes [#658](https://github.com/matt-riley/mjrwtf/issues/658)
+* **server:** isolate admin access on a tsnet listener ([#722](https://github.com/matt-riley/mjrwtf/issues/722)) ([a314981](https://github.com/matt-riley/mjrwtf/commit/a314981d19114284414d20b55db680d22f3c6a8c)), closes [#676](https://github.com/matt-riley/mjrwtf/issues/676)
+* **tui:** commit page offsets after loading and refill deleted rows ([#713](https://github.com/matt-riley/mjrwtf/issues/713)) ([9cee280](https://github.com/matt-riley/mjrwtf/commit/9cee280fbddc0a6f236987069fb752ce86384941)), closes [#645](https://github.com/matt-riley/mjrwtf/issues/645)
+* **tui:** display a retry panel when the initial list request fails ([#714](https://github.com/matt-riley/mjrwtf/issues/714)) ([af92097](https://github.com/matt-riley/mjrwtf/commit/af92097d7d3831bf7e8ca80b2e448bff79e16858)), closes [#681](https://github.com/matt-riley/mjrwtf/issues/681)
+* **tui:** keep the selected URL inside the terminal viewport ([#712](https://github.com/matt-riley/mjrwtf/issues/712)) ([4b20fc4](https://github.com/matt-riley/mjrwtf/commit/4b20fc44e3980f54d1fa3209b9df2cd0484c8954)), closes [#649](https://github.com/matt-riley/mjrwtf/issues/649)
+* **tui:** preserve fractional seconds in analytics requests and range displays ([#717](https://github.com/matt-riley/mjrwtf/issues/717)) ([1d066e8](https://github.com/matt-riley/mjrwtf/commit/1d066e81e137bc67eb3f4a5171d0a02eddd8ede9)), closes [#647](https://github.com/matt-riley/mjrwtf/issues/647)
+* **tui:** preserve the applied analytics range after an invalid edit ([#716](https://github.com/matt-riley/mjrwtf/issues/716)) ([9e4f417](https://github.com/matt-riley/mjrwtf/commit/9e4f417fa2585b238a739a4b30e47e708a761640)), closes [#646](https://github.com/matt-riley/mjrwtf/issues/646)
+* **tui:** render browse table borders without nested boxes ([#711](https://github.com/matt-riley/mjrwtf/issues/711)) ([6531c1d](https://github.com/matt-riley/mjrwtf/commit/6531c1dc01912ca6ff0169d4a6ec5d1f3b20e0b6)), closes [#674](https://github.com/matt-riley/mjrwtf/issues/674)
+* **tui:** retain the focused create form after request failures ([#715](https://github.com/matt-riley/mjrwtf/issues/715)) ([3e8af8c](https://github.com/matt-riley/mjrwtf/commit/3e8af8cf6f89bebc6f7f0bfd4501ff0a05b4d03a)), closes [#682](https://github.com/matt-riley/mjrwtf/issues/682)
+
 ## [0.11.13](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.12...mjrwtf-v0.11.13) (2026-12-30)
 
 
