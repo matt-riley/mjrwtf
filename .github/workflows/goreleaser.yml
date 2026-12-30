@@ -84,11 +84,9 @@ jobs:
           version=${TAG#mjrwtf-v}
           version=${version:-0.0.0}
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1
-          sqlc generate
-          templ generate
           mkdir assets
           for name in server migrate; do
-            goreleaser build --snapshot --single-target --id "$name" --output "assets/${name}_${version}_linux_amd64"
+            goreleaser build --clean --snapshot --single-target --id "$name" --output "assets/${name}_${version}_linux_amd64"
           done
           cd assets
           sha256sum -- *_linux_amd64 > checksums.txt
