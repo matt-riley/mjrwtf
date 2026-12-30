@@ -98,12 +98,13 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 	}
 
 	// Middleware stack (order matters)
-	r.Use(middleware.RecoveryWithNotifier(logger, discordNotifier)) // Recover from panics first, with Discord notifications
-	r.Use(middleware.RequestID)                                     // Generate/propagate request ID
-	r.Use(middleware.SecurityHeaders(cfg.EnableHSTS))               // Set security headers
-	r.Use(middleware.InjectLogger(logger))                          // Inject logger with request context
-	r.Use(middleware.Logger)                                        // Log all requests
-	r.Use(middleware.PrometheusMetrics(m))                          // Record Prometheus metrics
+	r.Use(middleware.RequestID)
+	r.Use(middleware.SecurityHeaders(cfg.EnableHSTS))
+	r.Use(middleware.InjectLogger(logger))
+	r.Use(middleware.Logger)
+	r.Use(middleware.PrometheusMetrics(m))
+	// Recover inside instrumentation so it sees the final status and request ID.
+	r.Use(middleware.RecoveryWithNotifier(logger, discordNotifier))
 
 	// Initialize session store (24 hour session TTL)
 	sessionStore := session.NewStore(24 * time.Hour)
