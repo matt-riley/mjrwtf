@@ -990,3 +990,46 @@ func TestInitialListError(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyticsRangeDraft(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.mode = modeViewingAnalytics
+	m.analyticsShortCode = "abc123"
+	m.analytics = &client.GetAnalyticsResponse{TotalClicks: 42}
+	start := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	m.analyticsStartTime = &start
+	m.analyticsEndTime = &end
+	original := m.analyticsView()
+	edit := func(from, to string) {
+		t.Helper()
+		next, _ := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
+		m = requireModel(t, next)
+		m.analyticsStartInput.SetValue(from)
+		m.analyticsEndInput.SetValue(to)
+		for range 2 {
+			next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m = requireModel(t, next)
+		}
+	}
+	for _, invalid := range []string{"bad", end.Format(time.RFC3339)} {
+		edit(invalid, start.Format(time.RFC3339))
+		if m.mode != modeAnalyticsTimeRange {
+			t.Fatal(m.status)
+		}
+		next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+		m = requireModel(t, next)
+		if m.analyticsView() != original {
+			t.Fatal(m.analyticsView())
+		}
+	}
+	later := end.Add(time.Hour)
+	edit(end.Format(time.RFC3339), later.Format(time.RFC3339))
+	if m.analyticsStartTime == nil || m.analyticsEndTime == nil || !m.analyticsStartTime.Equal(end) || !m.analyticsEndTime.Equal(later) {
+		t.Fatal(m.status)
+	}
+	edit("", "")
+	if m.analyticsStartTime != nil || m.analyticsEndTime != nil {
+		t.Fatal("range retained")
+	}
+}

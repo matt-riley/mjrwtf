@@ -240,9 +240,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 
-				m.analyticsStartTime = nil
-				m.analyticsEndTime = nil
-				if startStr != "" {
+				if startStr == "" {
+					m.analyticsStartTime = nil
+					m.analyticsEndTime = nil
+				} else {
 					st, err := time.Parse(time.RFC3339, startStr)
 					if err != nil {
 						m.status = "Error: invalid start_time (must be RFC3339)"
