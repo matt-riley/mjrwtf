@@ -79,7 +79,7 @@ lint:
 		golangci-lint run; \
 	else \
 		echo "golangci-lint not installed. Install with:"; \
-		echo "  curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b \$$(go env GOPATH)/bin v2.5.0"; \
+		echo "  go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"; \
 		exit 1; \
 	fi
 
