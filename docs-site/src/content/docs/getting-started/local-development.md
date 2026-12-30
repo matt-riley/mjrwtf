@@ -15,7 +15,7 @@ description: Run mjr.wtf locally without Docker.
 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
 
 # Install templ (for template code generation)
-go install github.com/a-h/templ/cmd/templ@latest
+go install github.com/a-h/templ/cmd/templ@v0.3.1100
 ```
 
 ## Quick start
