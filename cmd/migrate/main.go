@@ -108,12 +108,11 @@ func main() {
 			migrationType = args[2]
 		}
 
-		createDir := "internal/migrations/sqlite"
-
+		createDir := migrationCreateDir(*dir, useEmbeddedFS)
 		if useEmbeddedFS {
-			originalFS := migrationsFS
+			// Creation always writes to the filesystem, even when reads use the embedded FS.
 			goose.SetBaseFS(nil)
-			defer goose.SetBaseFS(originalFS)
+			defer goose.SetBaseFS(migrationsFS)
 		}
 
 		err := goose.Create(db, createDir, name, migrationType)
@@ -131,6 +130,13 @@ func main() {
 	default:
 		log.Fatalf("Unknown command: %s", command)
 	}
+}
+
+func migrationCreateDir(dir string, useEmbeddedFS bool) string {
+	if useEmbeddedFS {
+		return "internal/migrations/sqlite"
+	}
+	return dir
 }
 
 func usage() {
@@ -162,6 +168,9 @@ Examples:
 
     # Create new migration
     migrate create add_users_table
+
+    # Create a migration in a custom directory
+    migrate -dir ./custom create add_users_table
 
 Environment Variables:
     DATABASE_URL    Database connection string (used if -url not provided)
