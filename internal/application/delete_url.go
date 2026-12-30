@@ -54,7 +54,7 @@ func (uc *DeleteURLUseCase) Execute(ctx context.Context, req DeleteURLRequest) (
 	}
 
 	// Delete the URL from the repository
-	if err := uc.urlRepo.Delete(ctx, req.ShortCode); err != nil {
+	if err := uc.urlRepo.DeleteByID(ctx, foundURL.ID); err != nil {
 		return nil, fmt.Errorf("failed to delete URL: %w", err)
 	}
 

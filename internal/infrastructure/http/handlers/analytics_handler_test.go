@@ -300,3 +300,17 @@ func TestAnalyticsHandler_GetAnalytics_InvalidTimeFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestAnalyticsHandler_Timeout(t *testing.T) {
+	useCase := &mockGetAnalyticsUseCase{executeFunc: func(context.Context, application.GetAnalyticsRequest) (*application.GetAnalyticsResponse, error) {
+		return nil, errors.Join(errors.New("database error"), context.DeadlineExceeded)
+	}}
+	r := chi.NewRouter()
+	r.Get("/api/urls/{shortCode}/analytics", NewAnalyticsHandler(useCase).GetAnalytics)
+	req := httptest.NewRequest(http.MethodGet, "/api/urls/abc123/analytics", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req.WithContext(withUserIDForAnalytics(req.Context(), "owner")))
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "analytics timed out") {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+}

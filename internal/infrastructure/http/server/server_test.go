@@ -112,7 +112,6 @@ func TestReadyCheckHandler_Ready(t *testing.T) {
 
 func TestReadyCheckHandler_UnavailableWhenDBClosed(t *testing.T) {
 	db := setupTestDB(t)
-	db.Close()
 
 	cfg := testConfig()
 
@@ -121,6 +120,7 @@ func TestReadyCheckHandler_UnavailableWhenDBClosed(t *testing.T) {
 		t.Fatalf("failed to create server: %v", err)
 	}
 	defer stopFixture(t, srv)
+	db.Close()
 
 	req := httptest.NewRequest(http.MethodGet, "/ready", nil)
 	rec := httptest.NewRecorder()

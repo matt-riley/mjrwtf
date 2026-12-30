@@ -51,6 +51,8 @@ type Server struct {
 	router           *chi.Mux
 	config           *config.Config
 	db               *sql.DB
+	analyticsDB      *sql.DB
+	cleanupDone      chan struct{}
 	logger           zerolog.Logger
 	metrics          *metrics.Metrics
 	geoIP            geo.LookupService
@@ -304,8 +306,8 @@ func (s *Server) setupMetricsRoutes(urls url.Repository) {
 
 func (s *Server) buildHandlers() (*routeHandlers, error) {
 	// Initialize repositories (SQLite only)
-	var urlRepo url.Repository = repository.NewSQLiteURLRepository(s.db)
-	var clickRepo click.Repository = repository.NewSQLiteClickRepository(s.db)
+	urls := repository.NewSQLiteURLRepository(s.db)
+	var urlRepo url.Repository = urls
 	var urlStatusRepo urlstatus.Repository = repository.NewSQLiteURLStatusRepository(s.db)
 
 	// Defensive defaults: server.New can be called with a manually-constructed config
@@ -314,6 +316,18 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	if dbTimeout <= 0 {
 		dbTimeout = 5 * time.Second
 	}
+
+	ctx, cancel := context.WithTimeout(s.bgCtx, dbTimeout)
+	defer cancel()
+	reader, err := database.OpenAnalyticsReader(ctx, s.db)
+	if err != nil {
+		return nil, fmt.Errorf("open analytics reader: %w", err)
+	}
+	s.analyticsDB = reader
+	if reader == nil {
+		reader = s.db
+	}
+	var clickRepo click.Repository = repository.NewSQLiteClickRepositoryWithReader(s.db, reader)
 
 	// Wrap repositories with timeout middleware to ensure all database operations have bounded execution time
 	urlRepo = repository.NewURLRepositoryWithTimeout(urlRepo, dbTimeout)
@@ -364,6 +378,11 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	}, s.logger)
 
 	// Initialize handlers
+	s.cleanupDone = make(chan struct{})
+	go func() {
+		defer close(s.cleanupDone)
+		urls.RunDeletionCleanup(s.bgCtx, dbTimeout, s.logger)
+	}()
 	urlHandler := handlers.NewURLHandler(createUseCase, listUseCase, deleteUseCase)
 	analyticsHandler := handlers.NewAnalyticsHandler(getAnalyticsUseCase)
 	redirectHandler := handlers.NewRedirectHandler(s.redirectUseCase).WithGeolocation(s.geoIP)
@@ -515,6 +534,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.bgCancel()
 	}
 	httpErr := s.httpServer.Shutdown(ctx)
+	if s.analyticsDB != nil {
+		if err := s.analyticsDB.Close(); err != nil {
+			s.logger.Error().Err(err).Msg("failed to close analytics reader")
+		}
+	}
 	if s.geoIP != nil {
 		if err := s.geoIP.Close(); err != nil {
 			s.logger.Error().Err(err).Msg("failed to close GeoIP database")
@@ -550,6 +574,13 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 	if clickErr != nil {
 		return fmt.Errorf("failed to drain clicks: %w", clickErr)
+	}
+	if s.cleanupDone != nil {
+		select {
+		case <-s.cleanupDone:
+		case <-ctx.Done():
+			return fmt.Errorf("failed to stop URL cleanup: %w", ctx.Err())
+		}
 	}
 	if checkerDone != nil {
 		select {

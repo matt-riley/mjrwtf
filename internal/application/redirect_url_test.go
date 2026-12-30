@@ -52,6 +52,8 @@ func (m *mockURLRepository) FindByShortCode(ctx context.Context, shortCode strin
 	return u, nil
 }
 
+func (m *mockURLRepository) DeleteByID(ctx context.Context, id int64) error { return nil }
+
 func (m *mockURLRepository) Delete(ctx context.Context, shortCode string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

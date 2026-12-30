@@ -11,6 +11,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/migrations"
 	"github.com/pressly/goose/v3"
@@ -390,4 +391,136 @@ func TestSQLiteURLRepository_Count(t *testing.T) {
 			t.Errorf("Count() for nonexistent user = %d, want 0", count)
 		}
 	})
+}
+
+func TestSQLiteURLRepository_MixedOffsets(t *testing.T) {
+	db, cleanup := setupSQLiteTestDB(t)
+	defer cleanup()
+	ctx := t.Context()
+	if err := goose.DownTo(db, migrations.SQLiteDir, 4); err != nil {
+		t.Fatal(err)
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO urls(short_code,original_url,created_by,created_at) VALUES
+ ('first','https://example.com','owner','2026-10-25 01:50:00+01:00'),
+ ('second','https://example.com','owner','2026-10-25 01:10:00+00:00'),
+ ('third','https://example.com','owner','2026-10-25 01:30:00+00:00'),
+ ('fourth','https://example.com','owner','2026-10-25 02:30:00+01:00'),
+ ('fifth','https://example.com','owner','2026-10-25 01:30:00.000000001Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSQLiteURLRepository(db)
+	for range 2 {
+		if err := goose.Up(db, migrations.SQLiteDir); err != nil {
+			t.Fatal(err)
+		}
+		for _, owner := range []string{"", "owner"} {
+			for offset, want := range []string{"fifth", "fourth", "third", "second", "first"} {
+				got, err := repo.List(ctx, owner, 1, offset)
+				if err != nil || len(got) != 1 || got[0].ShortCode != want {
+					t.Fatalf("owner %q offset %d: got %+v, %v, want %s", owner, offset, got, err, want)
+				}
+			}
+		}
+		instant := time.Date(2026, 10, 25, 2, 30, 0, 0, time.FixedZone("east", 3600))
+		got, err := repo.ListByCreatedByAndTimeRange(ctx, "owner", instant, instant)
+		if err != nil || len(got) != 2 || got[0].ShortCode != "fourth" || got[1].ShortCode != "third" {
+			t.Fatalf("exact instant: %+v, %v", got, err)
+		}
+		if err := goose.DownTo(db, migrations.SQLiteDir, 4); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := goose.Up(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	u := &url.URL{ShortCode: "new", OriginalURL: "https://example.com", CreatedBy: "owner", CreatedAt: time.Date(2026, 10, 25, 2, 30, 0, 0, time.FixedZone("east", 3600))}
+	if err := repo.Create(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := db.QueryRowContext(ctx, "SELECT CAST(created_at AS TEXT) FROM urls WHERE id=?", u.ID).Scan(&stored); err != nil || stored != "2026-10-25 01:30:00+00:00" {
+		t.Fatalf("stored %q, %v", stored, err)
+	}
+}
+
+func TestSQLiteMigrationRoundTrip(t *testing.T) {
+	db, cleanup := setupSQLiteTestDB(t)
+	defer cleanup()
+	ctx := t.Context()
+	for _, stmt := range []string{
+		"INSERT INTO urls(short_code,original_url,created_by) VALUES ('link','https://example.com','owner')",
+		"INSERT INTO clicks(url_id,referrer_domain) VALUES (1,'example.com')",
+		"INSERT INTO url_status(url_id) VALUES (1)",
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := goose.Reset(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	var tables int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_schema WHERE name IN ('urls','clicks','url_status')").Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("remaining tables %d, %v", tables, err)
+	}
+	if err := goose.Up(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewSQLiteURLRepository(db).List(ctx, "", 1, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSQLiteURLRepository_DeletionDuringRollback(t *testing.T) {
+	db, cleanup := setupSQLiteTestDB(t)
+	defer cleanup()
+	ctx := t.Context()
+	repo := NewSQLiteURLRepository(db)
+	old, oldErr := url.NewURL("same", "https://example.com", "owner")
+	if oldErr != nil {
+		t.Fatal(oldErr)
+	}
+	if err := repo.Create(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO clicks(url_id) VALUES (1); INSERT INTO url_status(url_id) VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteByID(ctx, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewSQLiteClickRepository(db).Record(ctx, &click.Click{URLID: old.ID, ClickedAt: time.Now()}); err == nil {
+		t.Fatal("late click accepted")
+	}
+	if count, err := repo.Count(ctx, "owner"); err != nil || count != 0 {
+		t.Fatalf("pending URL count %d, %v", count, err)
+	}
+	if due, err := NewSQLiteURLStatusRepository(db).ListDueForStatusCheck(ctx, time.Now(), time.Now(), 10); err != nil || len(due) != 0 {
+		t.Fatalf("pending URL selected for checking: %v, %v", due, err)
+	}
+	replacement, replacementErr := url.NewURL("same", "https://replacement.example", "other")
+	if replacementErr != nil {
+		t.Fatal(replacementErr)
+	}
+	if err := repo.Create(ctx, replacement); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteByID(ctx, old.ID); err != url.ErrURLNotFound {
+		t.Fatalf("stale delete: %v", err)
+	}
+	if err := goose.DownTo(db, migrations.SQLiteDir, 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.Up(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.FindByShortCode(ctx, "same")
+	if err != nil || got.ID != replacement.ID {
+		t.Fatalf("replacement: %+v, %v", got, err)
+	}
+	var remaining int
+	if err := db.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM urls WHERE id=1)+(SELECT COUNT(*) FROM clicks)+(SELECT COUNT(*) FROM url_status)").Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("remaining rows %d, %v", remaining, err)
+	}
 }

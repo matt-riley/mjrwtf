@@ -13,19 +13,26 @@ import (
 type SQLiteClickRepository struct {
 	clickRepositoryBase
 	queries *sqliterepo.Queries
+	writer  *sqliterepo.Queries
 }
 
 // NewSQLiteClickRepository creates a new SQLite Click repository
 func NewSQLiteClickRepository(db *sql.DB) *SQLiteClickRepository {
+	return NewSQLiteClickRepositoryWithReader(db, db)
+}
+
+// NewSQLiteClickRepositoryWithReader keeps writes serialized while allowing concurrent snapshots.
+func NewSQLiteClickRepositoryWithReader(writer, reader *sql.DB) *SQLiteClickRepository {
 	return &SQLiteClickRepository{
-		clickRepositoryBase: clickRepositoryBase{db: db},
-		queries:             sqliterepo.New(db),
+		clickRepositoryBase: clickRepositoryBase{db: reader},
+		queries:             sqliterepo.New(reader),
+		writer:              sqliterepo.New(writer),
 	}
 }
 
 // Record records a new click event
 func (r *SQLiteClickRepository) Record(ctx context.Context, c *click.Click) error {
-	result, err := r.queries.RecordClick(ctx, sqliterepo.RecordClickParams{
+	result, err := r.writer.RecordClick(ctx, sqliterepo.RecordClickParams{
 		UrlID:          c.URLID,
 		ClickedAt:      c.ClickedAt.UTC(),
 		Referrer:       stringToStringPtr(c.Referrer),
@@ -116,9 +123,7 @@ func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, u
 	defer func() { _ = tx.Rollback() }()
 	queries := r.queries.WithTx(tx)
 
-	const timestamp = "2006-01-02 15:04:05.999999999"
-	start := startTime.UTC().Format(timestamp)
-	end := endTime.UTC().Format(timestamp)
+	start, end := utcTimestamp(startTime), utcTimestamp(endTime)
 	totalCount, err := queries.GetTotalClickCountInTimeRange(ctx, sqliterepo.GetTotalClickCountInTimeRangeParams{
 		UrlID:     urlID,
 		StartTime: &start,

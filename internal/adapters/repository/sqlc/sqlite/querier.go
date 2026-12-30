@@ -14,9 +14,10 @@ type Querier interface {
 	// ============================================================================
 	// URL Queries
 	// ============================================================================
-	CreateURL(ctx context.Context, arg CreateURLParams) (Url, error)
-	DeleteURLByShortCode(ctx context.Context, shortCode string) error
+	CreateURL(ctx context.Context, arg CreateURLParams) (CreateURLRow, error)
+	DeleteClickBatch(ctx context.Context, arg DeleteClickBatchParams) (int64, error)
 	FindURLByShortCode(ctx context.Context, shortCode string) (Url, error)
+	FinishURLDeletion(ctx context.Context, id int64) error
 	GetClicksByCountry(ctx context.Context, urlID int64) ([]GetClicksByCountryRow, error)
 	GetClicksByCountryInTimeRange(ctx context.Context, arg GetClicksByCountryInTimeRangeParams) ([]GetClicksByCountryInTimeRangeRow, error)
 	GetClicksByDate(ctx context.Context, urlID int64) ([]GetClicksByDateRow, error)
@@ -33,6 +34,9 @@ type Querier interface {
 	ListURLs(ctx context.Context, arg ListURLsParams) ([]Url, error)
 	ListURLsByCreatedByAndTimeRange(ctx context.Context, arg ListURLsByCreatedByAndTimeRangeParams) ([]Url, error)
 	ListURLsDueForStatusCheck(ctx context.Context, arg ListURLsDueForStatusCheckParams) ([]ListURLsDueForStatusCheckRow, error)
+	// Reserve a code outside the public alphabet to free the original immediately.
+	MarkURLDeleted(ctx context.Context, id int64) (int64, error)
+	NextPendingDeletion(ctx context.Context) (int64, error)
 	// ============================================================================
 	// Click Queries
 	// ============================================================================

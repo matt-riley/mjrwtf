@@ -21,6 +21,9 @@ type Repository interface {
 	// Returns ErrURLNotFound if the URL doesn't exist
 	Delete(ctx context.Context, shortCode string) error
 
+	// DeleteByID removes the exact link previously verified by the caller.
+	DeleteByID(ctx context.Context, id int64) error
+
 	// List retrieves URLs with optional filtering and pagination
 	// createdBy: filter by creator (empty string means no filter)
 	// limit: maximum number of results to return (0 means no limit)

@@ -25,6 +25,13 @@ make migrate-down
 - The `make migrate-*` targets rebuild `./bin/migrate` first (`make build-migrate`), because migrations are embedded into the binary.
 - `DATABASE_URL` must be a **file path** for SQLite (URL-like values containing `://` are rejected).
 
+## Migration 00005
+
+The upgrade builds indexes over existing URLs and clicks. Allow time and
+disk space for the index build on large databases. Stop the server before
+rolling back. The rollback finishes pending deletions before removing the
+deletion marker, so it may take time for links with many clicks.
+
 ## Creating a new migration
 
 ```bash

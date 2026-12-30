@@ -138,7 +138,7 @@ Deletes a shortened URL. Requires authentication; only the creator (`created_by`
 - `shortCode`: The short code to delete (e.g., "abc123")
 
 **Response (204 No Content):**
-No response body.
+No response body. The link stops resolving immediately. The server removes clicks in batches and resumes unfinished cleanup on restart.
 
 **Errors:** 401 (unauthorized), 403 (forbidden), 404 (not found), 429 (rate limited)
 
@@ -157,6 +157,8 @@ curl -X DELETE https://mjr.wtf/api/urls/abc123 \
 **GET** `/api/urls/{shortCode}/analytics`
 
 Retrieves analytics data for a shortened URL including click counts, geographic distribution, and referrer information.
+
+If the database deadline expires, the server returns HTTP 503 with `{"error":"analytics timed out"}`.
 
 **Authentication:** Required; only the creator (`created_by`) can view analytics (returns 403 otherwise).
 

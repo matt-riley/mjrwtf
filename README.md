@@ -75,11 +75,20 @@ For detailed documentation, visit **[docs.mjr.wtf](https://docs.mjr.wtf)**:
 - **[Docker Guide](https://docs.mjr.wtf/operations/docker/)** - Container deployment and production setup
 - **[Local Development](https://docs.mjr.wtf/getting-started/local-development/)** - Code generation, building, and contributing
 
-### Analytics time ranges
+### SQLite timestamps and cleanup
 
 Migration 00004 builds an index over UTC instants calculated from existing click
 timestamps. It preserves the original rows and fractional seconds. The server
 stores new clicks in UTC and converts both inclusive range bounds to UTC.
+
+Migration 00005 indexes URL creation times in UTC and adds covering indexes
+for click analytics. The server lists equal creation times by descending ID.
+For file-backed WAL databases, analytics uses separate read-only connections.
+If an analytics request exceeds the database timeout, it returns HTTP 503
+with `{"error":"analytics timed out"}`.
+
+A successful delete stops redirects immediately. The server removes clicks
+in batches and resumes any unfinished cleanup on restart.
 
 ## 📦 Releases
 
