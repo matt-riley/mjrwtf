@@ -9,6 +9,7 @@ import (
 
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
+	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 )
 
 // mockURLRepository is a mock that can simulate slow operations
@@ -457,5 +458,48 @@ func TestURLRepositoryWithTimeout_Integration_SlowQuery(t *testing.T) {
 	}
 	if err == nil && found == nil {
 		t.Error("FindByShortCode() returned nil without error")
+	}
+}
+
+func TestURLStatusRepositoryWithTimeout_HeldConnection(t *testing.T) {
+	db, cleanup := setupSQLiteTestDB(t)
+	defer cleanup()
+	held, connErr := db.Conn(t.Context())
+	if connErr != nil {
+		t.Fatal(connErr)
+	}
+	defer held.Close()
+	const timeout = 100 * time.Millisecond
+	repo := NewURLStatusRepositoryWithTimeout(NewSQLiteURLStatusRepository(db), timeout)
+	for name, run := range map[string]func(context.Context) error{
+		"read": func(ctx context.Context) error {
+			_, err := repo.GetByURLID(ctx, 1)
+			return err
+		},
+		"update": func(ctx context.Context) error {
+			return repo.Upsert(ctx, &urlstatus.URLStatus{URLID: 1})
+		},
+		"candidates": func(ctx context.Context) error {
+			_, err := repo.ListDueForStatusCheck(ctx, time.Now(), time.Now(), 1)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent, cancel := context.WithTimeout(t.Context(), 5*timeout)
+			defer cancel()
+			if err := run(parent); !errors.Is(err, context.DeadlineExceeded) || parent.Err() != nil {
+				t.Fatalf("expected repository timeout, got %v, parent %v", err, parent.Err())
+			}
+			earlier, stop := context.WithTimeout(parent, timeout/10)
+			defer stop()
+			if err := run(earlier); !errors.Is(err, context.DeadlineExceeded) || earlier.Err() == nil {
+				t.Fatalf("expected earlier deadline, got %v", err)
+			}
+			canceled, stopNow := context.WithCancel(parent)
+			stopNow()
+			if err := run(canceled); !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected cancellation, got %v", err)
+			}
+		})
 	}
 }
