@@ -130,7 +130,7 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       DATABASE_URL: dbPath,
       AUTH_TOKENS: ctx.authToken,
       SERVER_PORT: String(ctx.hostPort),
-      BASE_URL: baseURL,
+      BASE_URL: 'https://sho.rt/',
     };
 
     // Ensure schema exists.
@@ -283,6 +283,20 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     await expect(tableBody).toContainText(originalURL, {
       timeout: DB_WRITE_PROPAGATION_TIMEOUT_MS,
     });
+    expect(shortURL).toBe('https://sho.rt/' + shortCode);
+    const copy = page.locator('#url-row-' + shortCode).getByTitle('Copy short URL');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async value => { window.copiedURL = value; } },
+      });
+    });
+    await copy.click();
+    expect(await page.evaluate(() => window.copiedURL)).toBe(shortURL);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+    });
+    await copy.click();
+    await expect(copy).toContainText('Copy failed');
   });
 
   test('dashboard deletes only the confirmed link and handles errors', async ({ page }) => {

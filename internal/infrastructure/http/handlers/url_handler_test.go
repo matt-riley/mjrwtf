@@ -555,3 +555,7 @@ func TestParseQueryInt(t *testing.T) {
 		})
 	}
 }
+
+func (*mockCreateURLUseCase) ShortURL(code string) string {
+	return "https://sho.rt/" + code
+}

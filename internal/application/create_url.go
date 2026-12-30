@@ -35,6 +35,11 @@ func NewCreateURLUseCase(generator *url.Generator, baseURL string) *CreateURLUse
 	}
 }
 
+// ShortURL returns the public link for a stored code.
+func (uc *CreateURLUseCase) ShortURL(code string) string {
+	return fmt.Sprintf("%s/%s", uc.baseURL, code)
+}
+
 // Execute creates a shortened URL
 func (uc *CreateURLUseCase) Execute(ctx context.Context, req CreateURLRequest) (*CreateURLResponse, error) {
 	// Generate and store shortened URL
@@ -44,7 +49,7 @@ func (uc *CreateURLUseCase) Execute(ctx context.Context, req CreateURLRequest) (
 	}
 
 	// Build response
-	shortURL := fmt.Sprintf("%s/%s", uc.baseURL, shortenedURL.ShortCode)
+	shortURL := uc.ShortURL(shortenedURL.ShortCode)
 
 	return &CreateURLResponse{
 		ShortCode:   shortenedURL.ShortCode,
