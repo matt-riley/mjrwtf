@@ -42,6 +42,7 @@ func TestNew_WithTailscaleClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	if srv == nil {
 		t.Fatal("expected server to be created")
@@ -63,6 +64,7 @@ func TestNew_WithoutTailscaleClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	if srv == nil {
 		t.Fatal("expected server to be created")
@@ -94,6 +96,7 @@ func TestServer_AdminRoutes_TailscaleMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	tests := []struct {
 		name           string
@@ -141,6 +144,7 @@ func TestServer_AdminRoutes_StandardMode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	tests := []struct {
 		name           string
@@ -234,6 +238,7 @@ func TestServer_PublicRoutes_AccessibleInBothModes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create server: %v", err)
 			}
+			defer stopFixture(t, srv)
 
 			publicRoutes := []struct {
 				path           string
@@ -275,6 +280,7 @@ func TestServer_TailscaleMode_WhoIsFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Admin routes should return 401 when WhoIs fails
 	req := httptest.NewRequest(http.MethodGet, "/api/urls", nil)
@@ -303,6 +309,7 @@ func TestServer_TailscaleClient_Getter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	if srv.TailscaleClient() != mockClient {
 		t.Error("expected TailscaleClient() to return the mock client")
@@ -365,6 +372,7 @@ func TestServerMode_Logging(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create server: %v", err)
 			}
+			defer stopFixture(t, srv)
 
 			hasTailscale := srv.TailscaleClient() != nil
 			if hasTailscale != tt.expectTailscale {
@@ -392,6 +400,7 @@ func TestServer_TailscaleClientWithoutServer_FallsBackToStandardAuth(t *testing.
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/urls", nil)
 	rec := httptest.NewRecorder()
@@ -422,6 +431,7 @@ func TestServer_WithTailscaleServer_EnablesTailscaleAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	if srv.TailscaleServer() != tsServer {
 		t.Fatal("expected Tailscale server to be set on Server")

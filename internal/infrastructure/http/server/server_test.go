@@ -29,6 +29,7 @@ func TestNew_CreatesServerWithMiddleware(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	if srv == nil {
 		t.Fatal("expected server to be created")
@@ -53,6 +54,7 @@ func TestHealthCheckHandler(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
@@ -84,6 +86,7 @@ func TestReadyCheckHandler_Ready(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/ready", nil)
 	rec := httptest.NewRecorder()
@@ -115,6 +118,7 @@ func TestReadyCheckHandler_UnavailableWhenDBClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/ready", nil)
 	rec := httptest.NewRecorder()
@@ -146,6 +150,7 @@ func TestServer_MiddlewareOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Test that recovery middleware works (middleware is active)
 	srv.router.Get("/panic", func(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +178,7 @@ func TestServer_CORSMiddleware(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodOptions, "/health", nil)
 	req.Header.Set("Origin", "http://example.com")
@@ -203,6 +209,7 @@ func TestServer_GracefulShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Start server in background with error handling
 	serverErrors := make(chan error, 1)
@@ -243,6 +250,7 @@ func TestServer_Timeouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Verify timeout configurations
 	if srv.httpServer.ReadTimeout != readTimeout {
@@ -286,6 +294,7 @@ func TestServer_ListenAddress(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to create server: %v", err)
 			}
+			defer stopFixture(t, srv)
 
 			if srv.httpServer.Addr != tt.want {
 				t.Errorf("expected address %s, got %s", tt.want, srv.httpServer.Addr)
@@ -304,6 +313,7 @@ func TestServer_Router(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	router := srv.Router()
 	if router == nil {
@@ -325,6 +335,7 @@ func TestMetricsEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// First, make some requests to generate metrics
 	healthReq := httptest.NewRequest(http.MethodGet, "/health", nil)
@@ -370,6 +381,7 @@ func TestServer_Metrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	m := srv.Metrics()
 	if m == nil {
@@ -398,6 +410,7 @@ func TestMetricsEndpoint_WithAuthEnabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	tests := []struct {
 		name           string
@@ -464,6 +477,7 @@ func TestMetricsEndpoint_WithAuthDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// When auth is disabled, /metrics should be accessible without authentication
 	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
@@ -547,6 +561,7 @@ func TestServer_SecurityHeaders_HTMLRoute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
@@ -585,6 +600,7 @@ func TestServer_SecurityHeaders_APIRoute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/urls", nil)
 	req.Header.Set("Authorization", "Bearer "+cfg.AuthToken)
@@ -621,6 +637,7 @@ func TestServer_SecurityHeaders_HSTS_Enabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
@@ -646,6 +663,7 @@ func TestServer_SecurityHeaders_HSTS_Disabled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
