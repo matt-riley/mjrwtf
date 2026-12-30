@@ -26,6 +26,7 @@ func TestShutdownDrainsInFlightRedirect(t *testing.T) {
 	require.NoError(t, repository.NewSQLiteURLRepository(db).Create(ctx, link))
 	srv, err := New(testConfig(), db, testLogger())
 	require.NoError(t, err)
+	defer stopFixture(t, srv)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer srv.httpServer.Close()
@@ -124,4 +125,14 @@ func TestShutdownConcurrentSubmissions(t *testing.T) {
 	count, err := clicks.GetTotalClickCount(context.Background(), link.ID)
 	require.NoError(t, err)
 	require.Equal(t, float64(32), float64(count)+testutil.ToFloat64(m.RedirectClickDroppedTotal))
+}
+
+// Defer immediately after New so workers drain before the earlier db.Close defer.
+func stopFixture(t testing.TB, srv *Server) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		t.Errorf("shutdown server fixture: %v", err)
+	}
 }

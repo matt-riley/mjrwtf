@@ -34,6 +34,7 @@ func TestMiddlewareExecutionOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Add a test handler
 	srv.router.Get("/test-order", func(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +73,7 @@ func TestMiddlewareRecoveryBeforeLogging(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	srv.router.Get("/panic-test", func(w http.ResponseWriter, r *http.Request) {
 		panic("intentional panic for testing")
@@ -105,6 +107,7 @@ func TestServer_NotFoundHandler(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	req := httptest.NewRequest(http.MethodGet, "/nonexistent", nil)
 	rec := httptest.NewRecorder()
@@ -127,6 +130,7 @@ func TestServer_MethodNotAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Health check only supports GET, try POST
 	req := httptest.NewRequest(http.MethodPost, "/health", nil)
@@ -157,7 +161,7 @@ func TestServer_RateLimitRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
-	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+	defer stopFixture(t, srv)
 
 	// Create a URL so we can exercise a successful redirect.
 	createReq := httptest.NewRequest(http.MethodPost, "/api/urls", bytes.NewBufferString(`{"original_url":"https://example.com"}`))
@@ -220,7 +224,7 @@ func TestServer_RateLimitAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
-	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+	defer stopFixture(t, srv)
 
 	req1 := httptest.NewRequest(http.MethodGet, "/api/urls", nil)
 	req1.RemoteAddr = "192.0.2.201:1234"
@@ -257,6 +261,7 @@ func TestServer_ConcurrentRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	const numRequests = 100
 	results := make(chan int, numRequests)
@@ -295,6 +300,7 @@ func TestServer_ContextCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(t, srv)
 
 	// Start server with error handling
 	serverErrors := make(chan error, 1)
@@ -350,6 +356,7 @@ func BenchmarkServer_HealthCheck(b *testing.B) {
 	if err != nil {
 		b.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(b, srv)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -373,6 +380,7 @@ func BenchmarkServer_WithMiddleware(b *testing.B) {
 	if err != nil {
 		b.Fatalf("failed to create server: %v", err)
 	}
+	defer stopFixture(b, srv)
 
 	srv.router.Get("/bench", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
