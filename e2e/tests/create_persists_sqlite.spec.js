@@ -135,17 +135,21 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
 
     // Ensure schema exists.
     const migrateBin = path.join(repoRoot, 'bin', 'migrate');
+    const migrateArgs = ['-url', dbPath, 'up'];
     if (fs.existsSync(migrateBin)) {
-      execFileSyncQuiet(migrateBin, ['-url', dbPath, 'up'], { cwd: repoRoot, env });
+      execFileSyncQuiet(migrateBin, migrateArgs, { cwd: repoRoot, env });
     } else {
-      execFileSyncQuiet('go', ['run', './cmd/migrate', '--', '-url', dbPath, 'up'], { cwd: repoRoot, env });
+      execFileSyncQuiet('go', ['run', './cmd/migrate', ...migrateArgs], { cwd: repoRoot, env });
     }
 
     // Start server.
-    const serverBin = path.join(repoRoot, 'bin', 'server');
-    ctx.serverProc = fs.existsSync(serverBin)
-      ? childProcess.spawn(serverBin, [], { cwd: repoRoot, env })
-      : childProcess.spawn('go', ['run', './cmd/server'], { cwd: repoRoot, env });
+    // Spawn the binary itself so teardown signals reach the server, even on a clean checkout.
+    let serverBin = path.join(repoRoot, 'bin', 'server');
+    if (!fs.existsSync(serverBin)) {
+      serverBin = path.join(tmpDir, 'server');
+      execFileSyncQuiet('go', ['build', '-o', serverBin, './cmd/server'], { cwd: repoRoot, env });
+    }
+    ctx.serverProc = childProcess.spawn(serverBin, [], { cwd: repoRoot, env });
 
     ctx.serverProc.stdout.on('data', (d) => (ctx.serverLogs += d.toString()));
     ctx.serverProc.stderr.on('data', (d) => (ctx.serverLogs += d.toString()));
