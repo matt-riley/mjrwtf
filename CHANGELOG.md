@@ -6,6 +6,13 @@
 
 * Discord webhook delivery failures no longer log the webhook URL. If you shared logs from an earlier version, replace the webhook in Discord, update `DISCORD_WEBHOOK_URL` and restart the server.
 
+## [0.11.16](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.15...mjrwtf-v0.11.16) (2026-12-30)
+
+
+### Bug Fixes
+
+* **security:** protect authenticated routes and bound untrusted inputs ([#799](https://github.com/matt-riley/mjrwtf/issues/799)) ([8a451c3](https://github.com/matt-riley/mjrwtf/commit/8a451c36eb6387bbc2002e340f540328fd4db8e1)), closes [#732](https://github.com/matt-riley/mjrwtf/issues/732)
+
 ## [0.11.15](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.14...mjrwtf-v0.11.15) (2026-12-30)
 
 
