@@ -120,7 +120,7 @@ Retrieves a paginated list of URLs for the current auth identity.
 
 **Example:**
 ```bash
-curl https://mjr.wtf/api/urls?limit=10&offset=0 \
+curl "https://mjr.wtf/api/urls?limit=10&offset=0" \
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
