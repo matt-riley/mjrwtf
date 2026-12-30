@@ -107,6 +107,13 @@ func (r *ClickRepositoryWithTimeout) GetTotalClickCount(ctx context.Context, url
 	return r.wrapped.GetTotalClickCount(ctx, urlID)
 }
 
+// GetTotalClickCounts applies one timeout to the whole page.
+func (r *ClickRepositoryWithTimeout) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return r.wrapped.GetTotalClickCounts(ctx, urlIDs)
+}
+
 // GetClicksByCountry returns click counts grouped by country for a URL with a timeout
 func (r *ClickRepositoryWithTimeout) GetClicksByCountry(ctx context.Context, urlID int64) (map[string]int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)

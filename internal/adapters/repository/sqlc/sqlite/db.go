@@ -60,6 +60,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getTotalClickCountInTimeRangeStmt, err = db.PrepareContext(ctx, getTotalClickCountInTimeRange); err != nil {
 		return nil, fmt.Errorf("error preparing query GetTotalClickCountInTimeRange: %w", err)
 	}
+	if q.getTotalClickCountsStmt, err = db.PrepareContext(ctx, getTotalClickCounts); err != nil {
+		return nil, fmt.Errorf("error preparing query GetTotalClickCounts: %w", err)
+	}
 	if q.getURLStatusByURLIDStmt, err = db.PrepareContext(ctx, getURLStatusByURLID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetURLStatusByURLID: %w", err)
 	}
@@ -144,6 +147,11 @@ func (q *Queries) Close() error {
 	if q.getTotalClickCountInTimeRangeStmt != nil {
 		if cerr := q.getTotalClickCountInTimeRangeStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getTotalClickCountInTimeRangeStmt: %w", cerr)
+		}
+	}
+	if q.getTotalClickCountsStmt != nil {
+		if cerr := q.getTotalClickCountsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getTotalClickCountsStmt: %w", cerr)
 		}
 	}
 	if q.getURLStatusByURLIDStmt != nil {
@@ -232,6 +240,7 @@ type Queries struct {
 	getClicksByReferrerInTimeRangeStmt  *sql.Stmt
 	getTotalClickCountStmt              *sql.Stmt
 	getTotalClickCountInTimeRangeStmt   *sql.Stmt
+	getTotalClickCountsStmt             *sql.Stmt
 	getURLStatusByURLIDStmt             *sql.Stmt
 	listAllURLsStmt                     *sql.Stmt
 	listURLsStmt                        *sql.Stmt
@@ -257,6 +266,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getClicksByReferrerInTimeRangeStmt:  q.getClicksByReferrerInTimeRangeStmt,
 		getTotalClickCountStmt:              q.getTotalClickCountStmt,
 		getTotalClickCountInTimeRangeStmt:   q.getTotalClickCountInTimeRangeStmt,
+		getTotalClickCountsStmt:             q.getTotalClickCountsStmt,
 		getURLStatusByURLIDStmt:             q.getURLStatusByURLIDStmt,
 		listAllURLsStmt:                     q.listAllURLsStmt,
 		listURLsStmt:                        q.listURLsStmt,

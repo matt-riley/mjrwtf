@@ -68,6 +68,10 @@ func (m *mockClickRepoForAnalytics) GetStatsByURLAndTimeRange(ctx context.Contex
 	return nil, errors.New("not implemented")
 }
 
+func (m *mockClickRepoForAnalytics) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	return nil, nil
+}
+
 func (m *mockClickRepoForAnalytics) GetTotalClickCount(ctx context.Context, urlID int64) (int64, error) {
 	if m.getTotalClickCountFunc != nil {
 		return m.getTotalClickCountFunc(ctx, urlID)

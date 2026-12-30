@@ -40,6 +40,9 @@ type Repository interface {
 	// GetTotalClickCount returns the total number of clicks for a URL
 	GetTotalClickCount(ctx context.Context, urlID int64) (int64, error)
 
+	// GetTotalClickCounts returns counts for a page of URLs. Missing IDs have zero clicks.
+	GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error)
+
 	// GetClicksByCountry returns click counts grouped by country for a URL
 	GetClicksByCountry(ctx context.Context, urlID int64) (map[string]int64, error)
 }
