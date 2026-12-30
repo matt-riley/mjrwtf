@@ -702,7 +702,7 @@ func (m model) mainLine() string {
 			Headers("short_code", "created_at", "click_count", "original_url").
 			Rows(rows...).
 			Border(lipgloss.RoundedBorder()).
-			BorderStyle(styles.BorderStyle).
+			BorderStyle(lipgloss.NewStyle().Foreground(styles.Overlay0)).
 			Wrap(false).
 			StyleFunc(func(row, col int) lipgloss.Style {
 				cell := styles.UnselectedRowStyle

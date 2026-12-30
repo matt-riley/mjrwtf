@@ -6,8 +6,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/matt-riley/mjrwtf/internal/client"
 	"github.com/matt-riley/mjrwtf/internal/tui/tui_config"
 )
@@ -809,5 +811,28 @@ func TestEditorClipboard(t *testing.T) {
 	update(cmd())
 	if m.analyticsStartInput.Value() != "abc" || m.analyticsEndInput.Value() != "" {
 		t.Fatal("late clipboard result changed a field")
+	}
+}
+
+func TestBrowseTable(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.loading = false
+	created := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	m.filtered = []tuiURL{{ShortCode: "abc123", OriginalURL: "https://example.com", CreatedAt: &created, ClickCount: 42}}
+	view := m.View().Content
+	var borders, rows int
+	for _, line := range strings.Split(ansi.Strip(view), "\n") {
+		if strings.Contains(line, "│┬│") {
+			t.Fatal("boxed border")
+		}
+		if strings.HasPrefix(line, "╭") && strings.HasSuffix(line, "╮") {
+			borders++
+		}
+		if strings.Contains(line, "abc123") && strings.Contains(line, "https://example.com") && strings.Contains(line, "2026-03-01 12:00:00") && strings.Contains(line, "42") {
+			rows++
+		}
+	}
+	if borders != 1 || rows != 1 {
+		t.Fatalf("invalid table: %s", view)
 	}
 }
