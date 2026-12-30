@@ -20,6 +20,10 @@ type mockCreateURLUseCase struct {
 	executeFunc func(ctx context.Context, req application.CreateURLRequest) (*application.CreateURLResponse, error)
 }
 
+func (*mockCreateURLUseCase) ShortURL(code string) string {
+	return "https://sho.rt/" + code
+}
+
 func (m *mockCreateURLUseCase) Execute(ctx context.Context, req application.CreateURLRequest) (*application.CreateURLResponse, error) {
 	if m.executeFunc != nil {
 		return m.executeFunc(ctx, req)
@@ -554,8 +558,4 @@ func TestParseQueryInt(t *testing.T) {
 			}
 		})
 	}
-}
-
-func (*mockCreateURLUseCase) ShortURL(code string) string {
-	return "https://sho.rt/" + code
 }
