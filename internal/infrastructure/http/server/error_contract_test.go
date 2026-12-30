@@ -76,3 +76,57 @@ func TestErrorRepresentationsMatchOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIErrorContracts(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	srv, err := New(testConfig(), db, testLogger())
+	require.NoError(t, err)
+	defer stopFixture(t, srv)
+	_, err = db.Exec("INSERT INTO urls(short_code, original_url, created_by) VALUES ('owned', 'https://example.com', 'other')")
+	require.NoError(t, err)
+	spec, err := os.ReadFile("../../../../openapi.yaml")
+	require.NoError(t, err)
+	guide, err := os.ReadFile("../../../../docs-site/src/content/docs/api/index.md")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		method, path, body string
+		code               int
+		message, allow     string
+	}{
+		{"GET", "/api/nope", "", 404, "API route not found", ""},
+		{"GET", "/api/urls/nope/foo", "", 404, "API route not found", ""},
+		{"PUT", "/api/urls", "", 405, "method not allowed", "GET, HEAD, POST"},
+		{"POST", "/api/urls/owned", "", 405, "method not allowed", "DELETE"},
+		{"PUT", "/api/urls/owned/analytics", "", 405, "method not allowed", "GET, HEAD"},
+		{"PUT", "/create", "", 405, "", "GET, HEAD, POST"},
+		{"DELETE", "/login", "", 405, "", "GET, HEAD, POST"},
+		{"GET", "/api/urls", "", 401, "Unauthorized: missing authorization header", ""},
+		{"POST", "/api/urls", `{"original_url":"ftp://example.com"}`, 400, "URL scheme must be http or https", ""},
+		{"POST", "/api/urls", `{"original_url":"https://exa mple.com"}`, 400, "invalid original URL format", ""},
+		{"GET", "/api/urls/unknown/analytics", "", 404, "url not found", ""},
+		{"DELETE", "/api/urls/owned", "", 403, "unauthorized: you can only delete URLs you created", ""},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.code != 401 {
+				r.Header.Set("Authorization", "Bearer test-token")
+			}
+			w := httptest.NewRecorder()
+			srv.Router().ServeHTTP(w, r)
+			require.Equal(t, tc.code, w.Code, w.Body.String())
+			if tc.code == 401 {
+				require.Equal(t, "Bearer", w.Header().Get("WWW-Authenticate"))
+			}
+			if tc.allow != "" {
+				require.Equal(t, tc.allow, w.Header().Get("Allow"))
+			}
+			if tc.message != "" {
+				require.Equal(t, "application/json", w.Header().Get("Content-Type"))
+				require.JSONEq(t, `{"error":"`+tc.message+`"}`, w.Body.String())
+				require.Contains(t, string(spec), `error: "`+tc.message+`"`)
+				require.Contains(t, string(guide), `"error": "`+tc.message+`"`)
+			}
+		})
+	}
+}

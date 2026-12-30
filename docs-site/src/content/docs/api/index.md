@@ -322,7 +322,7 @@ curl https://mjr.wtf/metrics
 
 ## Error Responses
 
-All error responses follow a consistent format:
+JSON API errors use this format. A rate limit response may be HTML when explicitly requested.
 
 ```json
 {
@@ -337,7 +337,8 @@ All error responses follow a consistent format:
 - **204 No Content** - Request succeeded with no response body
 - **302 Found** - Redirect response
 - **400 Bad Request** - Invalid input or request format
-- **401 Unauthorized** - Missing or invalid authentication token
+- **401 Unauthorized** - Missing or invalid bearer credentials receive a `WWW-Authenticate: Bearer` challenge.
+- **405 Method Not Allowed** - The `Allow` header lists the supported methods.
 - **403 Forbidden** - Insufficient permissions (e.g., trying to delete another user's URL)
 - **404 Not Found** - Resource not found
 - **409 Conflict** - Resource already exists (e.g., duplicate short code)
@@ -353,24 +354,26 @@ All error responses follow a consistent format:
 }
 ```
 
-**Invalid URL format:**
+An unknown API path returns `{"error": "API route not found"}`. An unsupported method returns `{"error": "method not allowed"}`. A malformed host returns `{"error": "invalid original URL format"}`.
+
+**Unsupported URL scheme:**
 ```json
 {
-  "error": "original URL must be a valid http or https URL"
+  "error": "URL scheme must be http or https"
 }
 ```
 
 **URL not found:**
 ```json
 {
-  "error": "URL not found"
+  "error": "url not found"
 }
 ```
 
 **Unauthorized deletion:**
 ```json
 {
-  "error": "unauthorized to delete this URL"
+  "error": "unauthorized: you can only delete URLs you created"
 }
 ```
 
