@@ -30,6 +30,9 @@ cd mjrwtf
 cp .env.example .env
 # Edit .env and set AUTH_TOKENS (preferred) or AUTH_TOKEN (legacy)
 
+# For remote access set BASE_URL=https://sho.rt to your public origin.
+# Otherwise Compose uses http://localhost on HOST_PORT (default 8080).
+
 # 2. Create a persistent data directory (SQLite database will live here)
 mkdir -p data
 

@@ -15,6 +15,7 @@ services:
 
       # Server configuration
       - SERVER_PORT=8080
+      - BASE_URL=${BASE_URL:-http://localhost:${HOST_PORT:-8080}}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}
 
