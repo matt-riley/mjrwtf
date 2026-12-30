@@ -6,7 +6,7 @@ description: Go HTTP integration tests (SQLite in-memory) + browser E2E (Playwri
 This page covers the different test suites in this repo:
 
 - **Go tests (all)**: `make test` (runs `go test ./...`)
-- **Go unit-ish tests**: `make test-unit` (runs `go test -short ./...`)
+- **Go short-mode tests**: `make test-unit` (runs `go test -short ./...`)
 - **Go HTTP integration tests**: `make test-integration` (runs `go test ./internal/infrastructure/http/server/...` with an in-memory SQLite DB + embedded goose migrations)
 - **Browser E2E tests (Playwright)**: `cd e2e && npm test` (real browser against a real server process + temp, file-backed SQLite DB)
 
@@ -14,7 +14,7 @@ This page covers the different test suites in this repo:
 
 ```bash
 make test              # all Go tests
-make test-unit         # fast-ish: `go test -short ./...`
+make test-unit         # short mode: `go test -short ./...`
 make test-integration  # HTTP integration tests (SQLite in-memory)
 ```
 
@@ -34,6 +34,8 @@ npm test
 ```
 
 Linux CI note: `npx playwright install --with-deps chromium`.
+
+Short mode only skips tests that explicitly check `testing.Short()`. It can still run HTTP workflows.
 
 ## Go HTTP integration tests
 

@@ -11,7 +11,7 @@ help:
 	@echo "Available targets:"
 	@echo "  generate          - Run code generation (sqlc + templ)"
 	@echo "  test              - Run all tests (unit + integration)"
-	@echo "  test-unit         - Run unit tests only (fast)"
+	@echo "  test-unit         - Run Go tests in short mode"
 	@echo "  test-integration  - Run integration tests only"
 	@echo "  lint              - Run golangci-lint"
 	@echo "  fmt               - Format code with gofmt"
@@ -65,7 +65,7 @@ generate:
 test: generate
 	go test -v ./...
 
-# Run unit tests only (fast - skips long-running tests)
+# Run Go tests in short mode (tests may include integration workflows)
 test-unit: generate
 	go test -v -short ./...
 
