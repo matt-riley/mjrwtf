@@ -19,6 +19,11 @@ type Click struct {
 
 // NewClick creates a new Click with validation
 func NewClick(urlID int64, referrer, country, userAgent string) (*Click, error) {
+	return NewClickAt(urlID, referrer, country, userAgent, time.Now())
+}
+
+// NewClickAt creates a validated click for an event observed before persistence.
+func NewClickAt(urlID int64, referrer, country, userAgent string, clickedAt time.Time) (*Click, error) {
 	// Normalize country code by trimming spaces
 	country = strings.TrimSpace(country)
 
@@ -27,7 +32,7 @@ func NewClick(urlID int64, referrer, country, userAgent string) (*Click, error) 
 
 	c := &Click{
 		URLID:          urlID,
-		ClickedAt:      time.Now(),
+		ClickedAt:      clickedAt,
 		Referrer:       referrer,
 		ReferrerDomain: referrerDomain,
 		Country:        country,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
@@ -38,6 +39,7 @@ type RedirectResponse struct {
 
 // clickRecordTask represents a task to record a click
 type clickRecordTask struct {
+	clickedAt time.Time
 	urlID     int64
 	shortCode string
 	referrer  string
@@ -191,7 +193,7 @@ func (uc *RedirectURLUseCase) clickRecordWorker() {
 
 		uc.updateQueueDepth()
 
-		newClick, err := click.NewClick(task.urlID, task.referrer, task.country, task.userAgent)
+		newClick, err := click.NewClickAt(task.urlID, task.referrer, task.country, task.userAgent, task.clickedAt)
 		if err != nil {
 			uc.recordFailure(err, "failed to create click entity")
 			if cb != nil {
@@ -240,6 +242,7 @@ func (uc *RedirectURLUseCase) Execute(ctx context.Context, req RedirectRequest) 
 		uc.metrics.RecordURLClick(req.ShortCode)
 	}
 	uc.enqueueClick(clickRecordTask{
+		clickedAt: time.Now().UTC(),
 		urlID:     foundURL.ID,
 		shortCode: req.ShortCode,
 		referrer:  req.Referrer,
