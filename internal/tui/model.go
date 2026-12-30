@@ -18,6 +18,7 @@ import (
 )
 
 var clipboardWriteAll = clipboard.WriteAll
+var clipboardReadAll = clipboard.ReadAll
 
 const (
 	createInputSideMargin = 10
@@ -41,9 +42,16 @@ const (
 	minStatusWidth    = 10
 )
 
+type clipboardResult struct {
+	session uint64
+	content string
+	err     error
+}
+
 type model struct {
-	cfg      tui_config.Config
-	warnings []string
+	editorSession uint64
+	cfg           tui_config.Config
+	warnings      []string
 
 	spinner     spinner.Model
 	loading     bool
@@ -190,9 +198,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Creating..."
 				return m, tea.Batch(m.spinner.Tick, createURLCmd(m.cfg, original))
 			default:
-				var cmd tea.Cmd
-				m.createInput, cmd = m.createInput.Update(msg)
-				return m, cmd
+				return m.updateEditor(msg)
 			}
 
 		case modeAnalyticsTimeRange:
@@ -202,6 +208,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Time range cancelled"
 				return m, nil
 			case "tab":
+				m.editorSession++
 				if m.analyticsRangeFocus == 0 {
 					m.analyticsRangeFocus = 1
 					m.analyticsStartInput.Blur()
@@ -214,6 +221,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			case "enter":
 				if m.analyticsRangeFocus == 0 {
+					m.editorSession++
 					m.analyticsRangeFocus = 1
 					m.analyticsStartInput.Blur()
 					cmd := m.analyticsEndInput.Focus()
@@ -262,13 +270,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Loading analytics..."
 				return m, m.requestGetAnalytics()
 			default:
-				var cmd tea.Cmd
-				if m.analyticsRangeFocus == 0 {
-					m.analyticsStartInput, cmd = m.analyticsStartInput.Update(msg)
-				} else {
-					m.analyticsEndInput, cmd = m.analyticsEndInput.Update(msg)
-				}
-				return m, cmd
+				return m.updateEditor(msg)
 			}
 
 		case modeViewingAnalytics:
@@ -280,6 +282,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			case "t":
 				m.analyticsLoading = false
+				m.editorSession++
 				m.mode = modeAnalyticsTimeRange
 				m.analyticsRangeFocus = 0
 
@@ -366,6 +369,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Refreshing..."
 				return m, m.requestListURLs()
 			case "c":
+				m.editorSession++
 				m.mode = modeCreating
 				m.createInput.SetValue("")
 				cmd := m.createInput.Focus()
@@ -556,9 +560,51 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.loading = true
 		return m, m.requestListURLs()
+	default:
+		return m.updateEditor(msg)
 	}
 
 	return m, nil
+}
+
+func (m model) updateEditor(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var input *textinput.Model
+	switch m.mode {
+	case modeCreating:
+		if m.createLoading {
+			return m, nil
+		}
+		input = &m.createInput
+	case modeAnalyticsTimeRange:
+		input = &m.analyticsStartInput
+		if m.analyticsRangeFocus == 1 {
+			input = &m.analyticsEndInput
+		}
+	default:
+		return m, nil
+	}
+	switch event := msg.(type) {
+	case tea.KeyPressMsg:
+		if event.String() == "ctrl+v" {
+			session := m.editorSession
+			return m, func() tea.Msg {
+				content, err := clipboardReadAll()
+				return clipboardResult{session: session, content: content, err: err}
+			}
+		}
+	case clipboardResult:
+		if event.session != m.editorSession {
+			return m, nil
+		}
+		if event.err != nil {
+			m.status = fmt.Sprintf("Paste failed: %v", event.err)
+			return m, nil
+		}
+		msg = tea.PasteMsg{Content: event.content}
+	}
+	var cmd tea.Cmd
+	*input, cmd = input.Update(msg)
+	return m, cmd
 }
 
 func (m model) View() tea.View {

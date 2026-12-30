@@ -759,3 +759,55 @@ func TestAnalyticsResponseOrder(t *testing.T) {
 		t.Fatal(m.status)
 	}
 }
+
+func TestEditorPaste(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = requireModel(t, next)
+		return cmd
+	}
+	update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	update(tea.PasteMsg{Content: "https://example.com/?q=test"})
+	if m.createInput.Value() != "https://example.com/?q=test" {
+		t.Fatal(m.createInput.Value())
+	}
+	update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m.mode = modeViewingAnalytics
+	update(tea.KeyPressMsg{Code: 't', Text: "t"})
+	update(tea.PasteMsg{Content: "2025-11-20T00:00:00Z"})
+	update(tea.KeyPressMsg{Code: tea.KeyTab})
+	update(tea.PasteMsg{Content: "2025-11-22T23:59:59Z"})
+	if m.analyticsStartInput.Value() != "2025-11-20T00:00:00Z" || m.analyticsEndInput.Value() != "2025-11-22T23:59:59Z" {
+		t.Fatal("incorrect time fields")
+	}
+}
+
+func TestEditorClipboard(t *testing.T) {
+	original := clipboardReadAll
+	clipboardReadAll = func() (string, error) { return "abc", nil }
+	t.Cleanup(func() { clipboardReadAll = original })
+	m := newModel(tui_config.Config{}, nil)
+	m.mode = modeViewingAnalytics
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = requireModel(t, next)
+		return cmd
+	}
+	update(tea.KeyPressMsg{Code: 't', Text: "t"})
+	paste := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
+	cmd := update(paste)
+	if cmd == nil {
+		t.Fatal("missing clipboard command")
+	}
+	update(cmd())
+	if m.analyticsStartInput.Value() != "abc" || m.analyticsEndInput.Value() != "" {
+		t.Fatal("clipboard applied incorrectly")
+	}
+	cmd = update(paste)
+	update(tea.KeyPressMsg{Code: tea.KeyTab})
+	update(cmd())
+	if m.analyticsStartInput.Value() != "abc" || m.analyticsEndInput.Value() != "" {
+		t.Fatal("late clipboard result changed a field")
+	}
+}
