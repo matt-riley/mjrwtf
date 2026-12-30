@@ -112,10 +112,11 @@ func TestSession_Refresh(t *testing.T) {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	originalExpiry := created.ExpiresAt
-
-	// Wait a bit
-	time.Sleep(100 * time.Millisecond)
+	// Simulate an earlier idle expiration while retaining the absolute deadline.
+	store.mu.Lock()
+	originalExpiry := time.Now().Add(500 * time.Millisecond)
+	store.sessions[created.ID].ExpiresAt = originalExpiry
+	store.mu.Unlock()
 
 	// Refresh session
 	err = store.Refresh(created.ID)
@@ -131,6 +132,9 @@ func TestSession_Refresh(t *testing.T) {
 
 	if !refreshed.ExpiresAt.After(originalExpiry) {
 		t.Error("expected expiry time to be extended after refresh")
+	}
+	if refreshed.ExpiresAt.After(created.CreatedAt.Add(time.Second)) {
+		t.Error("refresh exceeded absolute lifetime")
 	}
 }
 

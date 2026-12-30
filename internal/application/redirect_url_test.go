@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -858,5 +859,22 @@ func TestRedirectURLUseCase_Metrics_RecordFailureIncrementsCounter(t *testing.T)
 	failures := testutil.ToFloat64(m.RedirectClickRecordFailuresTotal)
 	if failures != 1 {
 		t.Fatalf("expected 1 record failure, got %f", failures)
+	}
+}
+
+func TestRedirectBoundsHeadersBeforeQueue(t *testing.T) {
+	urlRepo := newMockURLRepository()
+	urlRepo.urls["abc"] = &url.URL{ID: 1, ShortCode: "abc", OriginalURL: "https://example.com"}
+	// No worker is started so the queued task can be inspected before persistence.
+	uc := &RedirectURLUseCase{urlRepo: urlRepo, clickTaskChan: make(chan clickRecordTask, 1)}
+	resp, err := uc.Execute(context.Background(), RedirectRequest{
+		ShortCode: "abc", Referrer: strings.Repeat("r", 100000), UserAgent: strings.Repeat("u", 100000),
+	})
+	if err != nil || resp == nil || resp.OriginalURL != "https://example.com" {
+		t.Fatalf("redirect response = %v, error = %v", resp, err)
+	}
+	task := <-uc.clickTaskChan
+	if len(task.referrer) > 2048 || len(task.userAgent) > 512 {
+		t.Fatalf("queued header lengths: referrer=%d agent=%d", len(task.referrer), len(task.userAgent))
 	}
 }

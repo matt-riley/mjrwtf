@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/metrics"
@@ -32,7 +33,7 @@ func PrometheusMetrics(m *metrics.Metrics) func(http.Handler) http.Handler {
 			// Replace dynamic segments with placeholders
 			path := normalizePath(r.URL.Path)
 
-			m.RecordHTTPRequest(r.Method, path, status, duration)
+			m.RecordHTTPRequest(normalizeMethod(r.Method), path, status, duration)
 		})
 	}
 }
@@ -82,46 +83,40 @@ func (rw *metricsResponseWriter) Push(target string, opts *http.PushOptions) err
 	return http.ErrNotSupported
 }
 
-// normalizePath normalizes URL paths to reduce label cardinality
-// It replaces dynamic segments (like short codes) with placeholders
+// normalizePath maps requests to a fixed set of route labels.
 func normalizePath(path string) string {
-	// Handle common static paths - add new static routes here to prevent
-	// them from being incorrectly treated as short codes
 	switch path {
 	case "/", "/health", "/ready", "/metrics", "/dashboard", "/create",
 		"/about", "/admin", "/api", "/login", "/logout",
-		"/register", "/settings", "/favicon.ico", "/robots.txt":
-		return path
+		"/register", "/settings", "/favicon.ico", "/robots.txt", "/api/urls", "/api/urls/":
+		return strings.Clone(path)
 	}
 
-	// Handle API paths
-	if len(path) > 5 && path[:5] == "/api/" {
-		// Keep API paths more granular but still normalized
-		if len(path) > 10 && path[:10] == "/api/urls/" {
-			// Replace short code in analytics path
-			if len(path) > 20 && path[len(path)-10:] == "/analytics" {
-				return "/api/urls/{shortCode}/analytics"
-			}
-			// Replace short code in delete path
-			return "/api/urls/{shortCode}"
-		}
-		return path
+	parts := strings.SplitN(path, "/", 6)
+	if len(parts) == 4 && parts[0] == "" && parts[1] == "api" && parts[2] == "urls" && parts[3] != "" {
+		return "/api/urls/{shortCode}"
 	}
-
-	// Root-level short code redirect (e.g., /abc123)
-	if len(path) > 1 && path[0] == '/' {
-		// Check if it looks like a short code (alphanumeric)
-		isShortCode := true
-		for _, c := range path[1:] {
+	if len(parts) == 5 && parts[0] == "" && parts[1] == "api" && parts[2] == "urls" && parts[3] != "" && parts[4] == "analytics" {
+		return "/api/urls/{shortCode}/analytics"
+	}
+	if len(parts) == 2 && parts[0] == "" && parts[1] != "" {
+		for _, c := range parts[1] {
 			if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' {
-				isShortCode = false
-				break
+				return "unknown"
 			}
 		}
-		if isShortCode {
-			return "/{shortCode}"
-		}
+		return "/{shortCode}"
 	}
+	return "unknown"
+}
 
-	return path
+// normalizeMethod prevents arbitrary request methods from creating metric series.
+func normalizeMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodConnect, http.MethodOptions, http.MethodTrace:
+		return strings.Clone(method)
+	default:
+		return "unknown"
+	}
 }

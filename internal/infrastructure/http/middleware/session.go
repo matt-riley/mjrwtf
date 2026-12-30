@@ -31,7 +31,7 @@ func SessionMiddleware(store sessionStore) func(http.Handler) http.Handler {
 				// Validate session
 				sess, exists := store.Get(cookie.Value)
 				if exists {
-					// Extend TTL; if refresh fails, treat the request as having no session.
+					// Recheck the session in case it expired or was deleted after Get.
 					if refreshErr := store.Refresh(cookie.Value); refreshErr != nil {
 						next.ServeHTTP(w, r)
 						return

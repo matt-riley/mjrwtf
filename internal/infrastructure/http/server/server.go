@@ -120,23 +120,6 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 	// Add session middleware globally (checks for session, but doesn't require it)
 	r.Use(middleware.SessionMiddleware(sessionStore))
 
-	// Parse CORS allowed origins (supports comma-separated list)
-	origins := strings.Split(cfg.AllowedOrigins, ",")
-	for i := range origins {
-		origins[i] = strings.TrimSpace(origins[i])
-	}
-
-	r.Use(cors.Handler(cors.Options{
-		// Note: Using "*" for allowed origins is a security risk in production.
-		// Configure ALLOWED_ORIGINS environment variable to restrict access to known domains.
-		AllowedOrigins:   origins,
-		AllowedMethods:   []string{"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
-		ExposedHeaders:   []string{"Link", "X-Request-ID"},
-		AllowCredentials: false,
-		MaxAge:           300,
-	}))
-
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 
 	server := &Server{
@@ -150,11 +133,12 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 		bgCtx:        bgCtx,
 		bgCancel:     bgCancel,
 		httpServer: &http.Server{
-			Addr:         fmt.Sprintf(":%d", cfg.ServerPort),
-			Handler:      r,
-			ReadTimeout:  readTimeout,
-			WriteTimeout: writeTimeout,
-			IdleTimeout:  idleTimeout,
+			Addr:           fmt.Sprintf(":%d", cfg.ServerPort),
+			Handler:        r,
+			MaxHeaderBytes: 32 << 10,
+			ReadTimeout:    readTimeout,
+			WriteTimeout:   writeTimeout,
+			IdleTimeout:    idleTimeout,
 		},
 	}
 
@@ -173,6 +157,26 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 		logger.Info().Msg("server running in Tailscale authentication mode")
 	} else {
 		logger.Info().Msg("server running in standard authentication mode (Bearer/Session)")
+	}
+
+	// Ambient tailnet identity is only available to same-origin browser clients.
+	if server.tailscaleServer == nil {
+		// Parse CORS allowed origins (supports comma-separated list)
+		origins := strings.Split(cfg.AllowedOrigins, ",")
+		for i := range origins {
+			origins[i] = strings.TrimSpace(origins[i])
+		}
+
+		r.Use(cors.Handler(cors.Options{
+			// Note: Using "*" for allowed origins is a security risk in production.
+			// Configure ALLOWED_ORIGINS environment variable to restrict access to known domains.
+			AllowedOrigins:   origins,
+			AllowedMethods:   []string{"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"},
+			AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
+			ExposedHeaders:   []string{"Link", "X-Request-ID"},
+			AllowCredentials: false,
+			MaxAge:           300,
+		}))
 	}
 
 	// Setup routes
@@ -369,22 +373,21 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 func (s *Server) setupPageRoutes(pageHandler *handlers.PageHandler) {
 	// HTML page routes - public
 	s.router.Get("/", pageHandler.Home)
-	s.router.HandleFunc("/create", pageHandler.CreatePage)
-
-	// Login/logout routes - only needed in standard auth mode (when no Tailscale server is configured)
-	if s.tailscaleServer == nil {
-		s.router.HandleFunc("/login", pageHandler.Login)
-		s.router.Get("/logout", pageHandler.Logout)
-	}
-
-	// Protected dashboard route
+	forms := middleware.NewRateLimiterMiddleware(10, time.Minute)
+	s.rateLimiters = append(s.rateLimiters, forms)
 	if s.tailscaleServer != nil {
-		// Tailscale mode: use WhoIs auth
-		s.router.With(middleware.TailscaleAuth(s.tailscaleClient, s.logger)).Get("/dashboard", pageHandler.Dashboard)
-	} else {
-		// Standard mode: use session auth with redirect to login
-		s.router.With(middleware.RequireSession(s.sessionStore, "/login")).Get("/dashboard", pageHandler.Dashboard)
+		private := s.router.With(middleware.NoStore, middleware.TailnetBrowserProtection)
+		whoIs := middleware.TailscaleAuth(s.tailscaleClient, s.logger)
+		private.With(middleware.LimitFormPosts(forms), whoIs).HandleFunc("/create", pageHandler.CreatePage)
+		private.With(whoIs).Get("/dashboard", pageHandler.Dashboard)
+		return
 	}
+	pages := s.router.With(middleware.NoStore, http.NewCrossOriginProtection().Handler)
+	formRoutes := pages.With(middleware.LimitFormPosts(forms))
+	formRoutes.HandleFunc("/create", pageHandler.CreatePage)
+	formRoutes.HandleFunc("/login", pageHandler.Login)
+	pages.HandleFunc("/logout", pageHandler.Logout)
+	pages.With(middleware.RequireSession(s.sessionStore, "/login")).Get("/dashboard", pageHandler.Dashboard)
 }
 
 func (s *Server) setupRedirectRoutes(redirectHandler *handlers.RedirectHandler, redirectRateLimiter *middleware.RateLimiterMiddleware) {
@@ -394,13 +397,13 @@ func (s *Server) setupRedirectRoutes(redirectHandler *handlers.RedirectHandler, 
 func (s *Server) setupAPIRoutes(urlHandler *handlers.URLHandler, analyticsHandler *handlers.AnalyticsHandler, apiRateLimiter *middleware.RateLimiterMiddleware) {
 	// API routes with authentication
 	s.router.Route("/api", func(r chi.Router) {
-		r.Use(apiRateLimiter.Middleware)
+		r.Use(middleware.NoStore, apiRateLimiter.Middleware)
 
 		r.Route("/urls", func(r chi.Router) {
 			// Apply auth middleware based on mode (presence of Tailscale server is the source of truth)
 			if s.tailscaleServer != nil {
 				// Tailscale mode: use WhoIs auth
-				r.Use(middleware.TailscaleAuth(s.tailscaleClient, s.logger))
+				r.Use(middleware.TailnetBrowserProtection, middleware.RequireJSONPost, middleware.TailscaleAuth(s.tailscaleClient, s.logger))
 			} else {
 				// Standard mode: support both Bearer token auth (for API) and session auth (for dashboard)
 				r.Use(middleware.SessionOrBearerAuth(s.config.ActiveAuthTokens()))

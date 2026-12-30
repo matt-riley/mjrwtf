@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/matt-riley/mjrwtf/internal/client"
@@ -76,15 +77,27 @@ func listURLsCmd(cfg tui_config.Config, limit, offset int, requestID uint64) tea
 	}
 }
 
+// terminalText makes untrusted text safe to render as a single terminal line.
+// Terminal styling is applied only after this conversion.
+func terminalText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+}
+
 func truncate(s string, max int) string {
-	s = strings.TrimSpace(s)
-	if max <= 0 || len(s) <= max {
+	s = strings.TrimSpace(terminalText(s))
+	runes := []rune(s)
+	if max <= 0 || len(runes) <= max {
 		return s
 	}
 	if max <= 1 {
-		return s[:1]
+		return string(runes[:1])
 	}
-	return s[:max-1] + "…"
+	return string(runes[:max-1]) + "…"
 }
 
 func (m *model) requestListURLs(offset int) tea.Cmd {

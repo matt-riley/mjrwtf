@@ -55,7 +55,7 @@ All API requests and responses use `application/json` content type unless otherw
 
 **POST** `/api/urls`
 
-Creates a new shortened URL.
+Creates a new shortened URL. For cookie sessions and Tailscale, send `Content-Type: application/json` to avoid a 415 response. Cross-origin browser writes using either identity receive 403.
 
 **Authentication:** Required
 
@@ -430,7 +430,7 @@ All error responses follow a consistent format:
 
 ## Rate Limiting
 
-Rate limiting is implemented on the redirect endpoint and authenticated API routes. Configure via `REDIRECT_RATE_LIMIT_PER_MINUTE` (default: 120) and `API_RATE_LIMIT_PER_MINUTE` (default: 60).
+Redirect and API limits use the direct peer IP. Clients behind the same reverse proxy share these limits. Configure via `REDIRECT_RATE_LIMIT_PER_MINUTE` (default: 120) and `API_RATE_LIMIT_PER_MINUTE` (default: 60).
 
 ## Keeping the Spec in Sync
 

@@ -4,6 +4,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -182,26 +183,14 @@ func (rl *rateLimiter) shutdown() {
 }
 
 func clientIP(r *http.Request) string {
-	// NOTE: X-Forwarded-For and X-Real-IP can be spoofed by clients.
-	// Only trust these headers if they are set/overwritten by a trusted reverse proxy.
-	xff := r.Header.Get("X-Forwarded-For")
-	if xff != "" {
-		parts := strings.Split(xff, ",")
-		for _, p := range parts {
-			if ip := strings.TrimSpace(p); ip != "" {
-				return ip
-			}
-		}
-	}
-
-	if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
-		return strings.TrimSpace(xrip)
-	}
-
+	// No proxy is trusted to supply a client identity.
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil {
-		return host
+	if err != nil {
+		host = r.RemoteAddr
 	}
-
-	return r.RemoteAddr
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return "unknown"
+	}
+	return ip.Unmap().WithZone("").String()
 }

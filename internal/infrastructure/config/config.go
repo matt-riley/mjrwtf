@@ -148,7 +148,7 @@ func LoadConfig() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	urlStatusCheckerArchiveLookupEnabled, err := getEnvAsBool("URL_STATUS_CHECKER_ARCHIVE_LOOKUP_ENABLED", true)
+	urlStatusCheckerArchiveLookupEnabled, err := getEnvAsBool("URL_STATUS_CHECKER_ARCHIVE_LOOKUP_ENABLED", false)
 	if err != nil {
 		return nil, err
 	}
@@ -228,6 +228,11 @@ func (c *Config) Validate() error {
 
 	if len(c.ActiveAuthTokens()) == 0 {
 		return ErrMissingAuthToken
+	}
+	for _, token := range c.ActiveAuthTokens() {
+		if strings.TrimSpace(token) == "your-secret-auth-token-here" {
+			return ErrExampleAuthToken
+		}
 	}
 
 	if c.ServerPort < 1 || c.ServerPort > 65535 {

@@ -3,21 +3,21 @@ package pages
 import "github.com/matt-riley/mjrwtf/internal/adapters/http/templates/layouts"
 
 // Create renders the URL creation form page
-templ Create() {
-	@layouts.Base("Create Short URL", createContent("", "", "", ""))
+templ Create(tailnet bool) {
+	@layouts.Base("Create Short URL", createContent(tailnet, "", "", "", ""))
 }
 
 // CreateWithResult renders the URL creation form with success result
-templ CreateWithResult(shortCode string, shortURL string, originalURL string) {
-	@layouts.Base("Create Short URL", createContent("", shortCode, shortURL, originalURL))
+templ CreateWithResult(tailnet bool, shortCode string, shortURL string, originalURL string) {
+	@layouts.Base("Create Short URL", createContent(tailnet, "", shortCode, shortURL, originalURL))
 }
 
 // CreateWithError renders the URL creation form with error message
-templ CreateWithError(errorMessage string) {
-	@layouts.Base("Create Short URL", createContent(errorMessage, "", "", ""))
+templ CreateWithError(tailnet bool, errorMessage string) {
+	@layouts.Base("Create Short URL", createContent(tailnet, errorMessage, "", "", ""))
 }
 
-templ createContent(errorMessage string, shortCode string, shortURL string, originalURL string) {
+templ createContent(tailnet bool, errorMessage string, shortCode string, shortURL string, originalURL string) {
 	<div class="max-w-2xl mx-auto">
 		<div class="mb-8">
 			<h1 class="text-4xl font-bold text-gray-900 mb-2">
@@ -95,24 +95,26 @@ templ createContent(errorMessage string, shortCode string, shortURL string, orig
 					</p>
 					<p id="url-error" class="mt-2 text-sm text-red-600 hidden" role="alert"></p>
 				</div>
-				<div class="mb-6">
-					<label for="auth_token" class="block text-sm font-medium text-gray-700 mb-2">
-						Authentication Token <span class="text-red-600">*</span>
-					</label>
-					<input
-						type="password"
-						id="auth_token"
-						name="auth_token"
-						placeholder="Enter your API token"
-						required
-						class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-						aria-describedby="token-help token-error"
-					/>
-					<p id="token-help" class="mt-2 text-sm text-gray-600">
-						Required to create shortened URLs
-					</p>
-					<p id="token-error" class="mt-2 text-sm text-red-600 hidden" role="alert"></p>
-				</div>
+				if !tailnet {
+					<div class="mb-6">
+						<label for="auth_token" class="block text-sm font-medium text-gray-700 mb-2">
+							Authentication Token <span class="text-red-600">*</span>
+						</label>
+						<input
+							type="password"
+							id="auth_token"
+							name="auth_token"
+							placeholder="Enter your API token"
+							required
+							class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+							aria-describedby="token-help token-error"
+						/>
+						<p id="token-help" class="mt-2 text-sm text-gray-600">
+							Required to create shortened URLs
+						</p>
+						<p id="token-error" class="mt-2 text-sm text-red-600 hidden" role="alert"></p>
+					</div>
+				}
 				<div class="flex flex-col sm:flex-row gap-4">
 					<button
 						type="submit"
@@ -134,7 +136,9 @@ templ createContent(errorMessage string, shortCode string, shortURL string, orig
 			<h2 class="text-lg font-semibold text-blue-900 mb-3">How It Works</h2>
 			<ol class="list-decimal list-inside space-y-2 text-sm text-blue-800">
 				<li>Enter the long URL you want to shorten</li>
-				<li>Provide your authentication token</li>
+				if !tailnet {
+					<li>Provide your authentication token</li>
+				}
 				<li>Click "Shorten URL" to generate your short link</li>
 				<li>Copy and share your new short URL</li>
 			</ol>
@@ -152,9 +156,9 @@ templ createContent(errorMessage string, shortCode string, shortURL string, orig
 			
 			// Reset error messages
 			urlError.classList.add('hidden');
-			tokenError.classList.add('hidden');
+			tokenError?.classList.add('hidden');
 			urlInput.classList.remove('border-red-500');
-			tokenInput.classList.remove('border-red-500');
+			tokenInput?.classList.remove('border-red-500');
 			
 			// Validate URL
 			const urlValue = urlInput.value.trim();
@@ -181,8 +185,7 @@ templ createContent(errorMessage string, shortCode string, shortURL string, orig
 			}
 			
 			// Validate token
-			const tokenValue = tokenInput.value.trim();
-			if (!tokenValue) {
+			if (tokenInput && !tokenInput.value.trim()) {
 				tokenError.textContent = 'Authentication token is required';
 				tokenError.classList.remove('hidden');
 				tokenInput.classList.add('border-red-500');

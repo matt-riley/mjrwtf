@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -164,7 +166,8 @@ func (n *DiscordNotifier) sendNotification(ctx context.Context, errCtx ErrorCont
 
 	req, err := http.NewRequestWithContext(ctx, "POST", n.webhookURL, bytes.NewBuffer(payloadBytes))
 	if err != nil {
-		n.logger.Error().Err(err).Msg("failed to create Discord webhook request")
+		// Request errors can include the webhook URL and its secret token.
+		n.logger.Error().Msg("failed to create Discord webhook request")
 		return
 	}
 
@@ -172,7 +175,10 @@ func (n *DiscordNotifier) sendNotification(ctx context.Context, errCtx ErrorCont
 
 	resp, err := n.client.Do(req)
 	if err != nil {
-		n.logger.Error().Err(err).Msg("failed to send Discord notification")
+		var netErr net.Error
+		timeout := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
+		// HTTP transport errors may contain the full URL or arbitrary secret text.
+		n.logger.Error().Bool("timeout", timeout).Msg("failed to send Discord notification")
 		return
 	}
 	defer resp.Body.Close()

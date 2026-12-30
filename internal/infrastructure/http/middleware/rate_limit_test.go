@@ -75,7 +75,7 @@ func TestRateLimit_BlocksWhenExceeded(t *testing.T) {
 	}
 }
 
-func TestRateLimit_UsesForwardedFor(t *testing.T) {
+func TestRateLimit_IgnoresForwardedFor(t *testing.T) {
 	ratelimiter := NewRateLimiterMiddleware(1, time.Minute)
 	defer ratelimiter.Shutdown()
 
@@ -88,7 +88,7 @@ func TestRateLimit_UsesForwardedFor(t *testing.T) {
 	req1.Header.Set("X-Forwarded-For", "203.0.113.1")
 
 	req2 := httptest.NewRequest(http.MethodGet, "/xff", nil)
-	req2.RemoteAddr = "192.0.2.101:1234"
+	req2.RemoteAddr = "192.0.2.100:5678"
 	req2.Header.Set("X-Forwarded-For", "203.0.113.2")
 
 	rec1 := httptest.NewRecorder()
@@ -99,19 +99,19 @@ func TestRateLimit_UsesForwardedFor(t *testing.T) {
 
 	rec2 := httptest.NewRecorder()
 	handler.ServeHTTP(rec2, req2)
-	if rec2.Code != http.StatusOK {
-		t.Fatalf("expected different IP to have separate limit, got %d", rec2.Code)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected shared limit, got %d", rec2.Code)
 	}
 }
 
-func TestClientIP_ForwardedForSkipsEmptySegments(t *testing.T) {
+func TestClientIP_IgnoresForwardedChain(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.50:1234"
 	req.Header.Set("X-Forwarded-For", " , 203.0.113.9")
 
 	ip := clientIP(req)
-	if ip != "203.0.113.9" {
-		t.Fatalf("expected IP %q, got %q", "203.0.113.9", ip)
+	if ip != "192.0.2.50" {
+		t.Fatalf("expected IP %q, got %q", "192.0.2.50", ip)
 	}
 }
 
@@ -136,14 +136,14 @@ func TestRateLimiter_Cleanup_RemovesStaleVisitors(t *testing.T) {
 	}
 }
 
-func TestClientIP_UsesRealIP(t *testing.T) {
+func TestClientIP_IgnoresRealIP(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.50:1234"
 	req.Header.Set("X-Real-IP", "203.0.113.55")
 
 	ip := clientIP(req)
-	if ip != "203.0.113.55" {
-		t.Fatalf("expected IP %q, got %q", "203.0.113.55", ip)
+	if ip != "192.0.2.50" {
+		t.Fatalf("expected IP %q, got %q", "192.0.2.50", ip)
 	}
 }
 
@@ -222,5 +222,19 @@ func TestRateLimiter_HTMLResponseWhenAcceptHTML(t *testing.T) {
 	ct := rec2.Header().Get("Content-Type")
 	if !strings.HasPrefix(ct, "text/html") {
 		t.Fatalf("expected Content-Type text/html, got %q", ct)
+	}
+}
+
+func TestClientIPCanonicalPeer(t *testing.T) {
+	for peer, want := range map[string]string{
+		"[::ffff:192.0.2.1]:8080": "192.0.2.1",
+		"[2001:0db8::1]:80":       "2001:db8::1",
+		strings.Repeat("x", 8192): "unknown",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = peer
+		if got := clientIP(req); got != want {
+			t.Errorf("clientIP returned %q, want %q", got, want)
+		}
 	}
 }

@@ -66,12 +66,14 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 					Create New URL
 				</a>
 				if showLogout {
-					<a
-						href="/logout"
-						class="inline-block px-6 py-3 bg-gray-600 text-white font-semibold rounded-lg hover:bg-gray-700 transition-colors shadow-md"
-					>
-						Logout
-					</a>
+					<form method="post" action="/logout">
+						<button
+							type="submit"
+							class="inline-block px-6 py-3 bg-gray-600 text-white font-semibold rounded-lg hover:bg-gray-700 transition-colors shadow-md"
+						>
+							Logout
+						</button>
+					</form>
 				}
 			</div>
 		</div>
@@ -195,6 +197,14 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 		}
 	</div>
 	<script>
+		// Hide sensitive content before a browser snapshots the page for Back.
+		window.addEventListener('pagehide', () => {
+			document.documentElement.hidden = true;
+		});
+		window.addEventListener('pageshow', event => {
+			if (event.persisted) window.location.reload();
+		});
+
 		async function deleteLink(form) {
 			const submit = form.querySelector('button');
 			if (submit.disabled) return;

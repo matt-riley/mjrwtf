@@ -26,7 +26,12 @@ mjr.wtf implements multiple security controls to protect users and the system:
   - Avoid passing tokens via CLI arguments or logging them.
 - **Ownership Verification**: Deleting URLs and viewing analytics is restricted to the creator (`created_by`).
 - **Prometheus metrics auth (optional)**: `/metrics` is public by default; set `METRICS_AUTH_ENABLED=true` to require Bearer auth (uses the same tokens as the API).
-- **Rate limiting**: Rate limiting applies to `/{shortCode}` and `/api/*`; configure via `REDIRECT_RATE_LIMIT_PER_MINUTE` (default: 120) and `API_RATE_LIMIT_PER_MINUTE` (default: 60).
+- **Rate limiting** uses the direct peer IP. Forwarding headers are ignored, so users behind one reverse proxy share a budget. Redirects default to 120 requests per minute and API requests to 60. Configure these with `REDIRECT_RATE_LIMIT_PER_MINUTE` and `API_RATE_LIMIT_PER_MINUTE`. POSTs to `/login` and `/create` share a separate budget of 10 per minute with a burst of 10. A 429 response includes `Retry-After`. Forms accept up to 16 KiB. The server sets `MaxHeaderBytes` to 32 KiB.
+- **Tailscale** disables CORS regardless of `ALLOWED_ORIGINS`. Use the dashboard on the same origin. The server checks browser origin and fetch metadata on protected routes. API creation requires `Content-Type: application/json`.
+- **Dashboard sessions** expire 24 hours after login, even with continuous use. Log out with `POST /logout`. Browser form submissions and cookie-authenticated API writes are checked for cross-origin requests. Session and Tailscale API creation requests require JSON. In Tailscale mode, the creation form uses the same WhoIs identity as the dashboard.
+- **Private responses** carry `Cache-Control: no-store`. The dashboard hides on page exit and reloads on restoration from browser history.
+- **Status checks** connect directly without environment proxies. Before each connection, the checker validates the resolved IP, including IPv4-mapped addresses. It blocks loopback, private, link-local, shared and other special-use networks, including IPv6 outside `2000::/3` and selected transition ranges. A blocked check preserves the previous gone state. This restriction applies to the background checker only. Archive lookups are off by default. Opting in shares the destination host and path with archive.org for eligible gone links. The checker skips URLs containing query strings, fragments or embedded credentials.
+- **Click analytics** retain up to 2,048 bytes of `Referer` and 512 bytes of `User-Agent` per new click. Invalid or incomplete UTF-8 is discarded. Truncation does not interrupt redirects.
 - **Constant-Time Comparison**: Token validation uses constant-time comparison to prevent timing attacks.
 
 ### Database Security

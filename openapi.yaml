@@ -76,6 +76,14 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          description: Session and Tailscale authentication require application/json for link creation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '413':
           description: Request body too large
           content:
@@ -153,6 +161,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -694,7 +704,7 @@ components:
                 error: "Too Many Requests: rate limit exceeded"
 
     Forbidden:
-      description: Forbidden - insufficient permissions
+      description: Forbidden - insufficient permissions or cross-origin browser request
       content:
         application/json:
           schema:

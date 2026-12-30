@@ -17,6 +17,25 @@ type Click struct {
 	UserAgent      string
 }
 
+const (
+	// MaxReferrerBytes and MaxUserAgentBytes limit stored HTTP header data.
+	MaxReferrerBytes  = 2048
+	MaxUserAgentBytes = 512
+)
+
+// BoundHeaders limits and copies header values so queued clicks cannot retain
+// arbitrarily large request strings. Invalid UTF-8 is discarded.
+func BoundHeaders(referrer, userAgent string) (string, string) {
+	return boundHeader(referrer, MaxReferrerBytes), boundHeader(userAgent, MaxUserAgentBytes)
+}
+
+func boundHeader(value string, limit int) string {
+	if len(value) > limit {
+		value = value[:limit]
+	}
+	return strings.Clone(strings.ToValidUTF8(value, ""))
+}
+
 // NewClick creates a new Click with validation
 func NewClick(urlID int64, referrer, country, userAgent string) (*Click, error) {
 	return NewClickAt(urlID, referrer, country, userAgent, time.Now())
@@ -24,6 +43,7 @@ func NewClick(urlID int64, referrer, country, userAgent string) (*Click, error) 
 
 // NewClickAt creates a validated click for an event observed before persistence.
 func NewClickAt(urlID int64, referrer, country, userAgent string, clickedAt time.Time) (*Click, error) {
+	referrer, userAgent = BoundHeaders(referrer, userAgent)
 	// Normalize country code by trimming spaces
 	country = strings.TrimSpace(country)
 

@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
@@ -31,6 +35,45 @@ type URLStatusCheckerConfig struct {
 }
 
 type URLStatusCheckerOption func(*URLStatusChecker)
+
+// ControlContext receives the numeric address selected by the dialer for each
+// connection attempt, including fallback addresses, before the socket connects.
+func checkDestination(_ context.Context, _, address string, _ syscall.RawConn) error {
+	target, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	ip := target.Addr().Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || (ip.Is6() && !publicIPv6.Contains(ip)) {
+		return fmt.Errorf("status checker blocked non-public address %s", ip)
+	}
+	for _, prefix := range reservedDestinations {
+		if prefix.Contains(ip) {
+			return fmt.Errorf("status checker blocked non-public address %s", ip)
+		}
+	}
+	return nil
+}
+
+// IsGlobalUnicast also accepts shared, documentation, benchmarking and
+// reserved space. Exclude transition ranges that can embed IPv4 destinations.
+var publicIPv6 = netip.MustParsePrefix("2000::/3")
+
+var reservedDestinations = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+}
 
 func WithURLStatusCheckerHTTPClient(client *http.Client) URLStatusCheckerOption {
 	return func(c *URLStatusChecker) {
@@ -85,6 +128,14 @@ func NewURLStatusChecker(repo urlstatus.Repository, cfg URLStatusCheckerConfig, 
 		repo: repo,
 		cfg:  cfg,
 		client: &http.Client{
+			Transport: &http.Transport{
+				// A proxy could resolve the destination outside our dialer.
+				DialContext:         (&net.Dialer{ControlContext: checkDestination}).DialContext,
+				ForceAttemptHTTP2:   true,
+				IdleConnTimeout:     90 * time.Second,
+				MaxIdleConns:        100,
+				TLSHandshakeTimeout: 10 * time.Second,
+			},
 			Timeout: 10 * time.Second,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				// Record the actual status code for the URL being checked (including 3xx).
@@ -191,12 +242,14 @@ func (c *URLStatusChecker) runOnce(ctx context.Context) {
 func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, item *urlstatus.DueURL) {
 	code, err := c.fetchStatusCode(ctx, item.OriginalURL)
 	if err != nil {
-		c.logger.Debug().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: check failed")
+		// HTTP errors can include the full destination, including query secrets.
+		c.logger.Debug().Str("short_code", item.ShortCode).Msg("url status checker: check failed")
 	}
 
 	code64 := int64(code)
 	isGone := urlstatus.IsGoneStatusCode(code)
 	isServerError := code >= 500 && code < 600
+	canArchive := archiveEligible(item.OriginalURL)
 
 	st := &urlstatus.URLStatus{
 		URLID:          item.URLID,
@@ -211,12 +264,12 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 			st.GoneAt = &now
 		}
 
-		if c.cfg.ArchiveLookupEnabled {
+		if c.cfg.ArchiveLookupEnabled && canArchive {
 			shouldLookup := item.ArchiveCheckedAt == nil || now.Sub(*item.ArchiveCheckedAt) >= c.cfg.ArchiveRecheckInterval
 			if shouldLookup {
 				archiveURL, lookupErr := c.lookupWayback(ctx, item.OriginalURL)
 				if lookupErr != nil {
-					c.logger.Debug().Err(lookupErr).Str("short_code", item.ShortCode).Msg("url status checker: archive lookup failed")
+					c.logger.Debug().Str("short_code", item.ShortCode).Msg("url status checker: archive lookup failed")
 					// Preserve previous archive state so that failed lookups are retried sooner.
 					st.ArchiveURL = item.ArchiveURL
 					st.ArchiveCheckedAt = item.ArchiveCheckedAt
@@ -256,6 +309,12 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 		st.ArchiveCheckedAt = nil
 	}
 
+	// Drop any fallback saved before the privacy check was introduced.
+	if !canArchive {
+		st.ArchiveURL = nil
+		st.ArchiveCheckedAt = nil
+	}
+
 	if err := c.repo.Upsert(ctx, st); err != nil {
 		c.logger.Error().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: failed to persist status")
 	}
@@ -287,6 +346,14 @@ type waybackAvailabilityResponse struct {
 			URL       string `json:"url"`
 		} `json:"closest"`
 	} `json:"archived_snapshots"`
+}
+
+// A stripped URL could point to a different resource. Skip the lookup entirely,
+// including empty query and fragment delimiters.
+func archiveEligible(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+		u.Hostname() != "" && u.User == nil && !strings.ContainsAny(rawURL, "?#")
 }
 
 func (c *URLStatusChecker) lookupWayback(ctx context.Context, rawURL string) (string, error) {
