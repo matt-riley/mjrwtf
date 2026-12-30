@@ -7,9 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/adapters/repository"
+	"github.com/matt-riley/mjrwtf/internal/application"
+	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 	"github.com/stretchr/testify/assert"
@@ -336,4 +339,60 @@ func TestServer_RedirectVsAPIRoutes(t *testing.T) {
 			}
 		})
 	}
+}
+
+type fixedLink struct {
+	url.Repository
+	link *url.URL
+}
+
+func (f fixedLink) FindByShortCode(context.Context, string) (*url.URL, error) {
+	return f.link, nil
+}
+
+type gatedRecorder struct {
+	click.Repository
+	pending chan *click.Click
+}
+
+func (g gatedRecorder) Record(_ context.Context, c *click.Click) error {
+	g.pending <- c
+	return nil
+}
+
+func TestQueuedClickRetainsRedirectTime(t *testing.T) {
+	ctx := context.Background()
+	db := setupTestDB(t)
+	defer db.Close()
+	link, err := url.NewURL("queued", "https://example.com", "user")
+	require.NoError(t, err)
+	require.NoError(t, repository.NewSQLiteURLRepository(db).Create(ctx, link))
+	var recorded *click.Click
+	var accepted time.Time
+	synctest.Test(t, func(t *testing.T) {
+		recorder := gatedRecorder{pending: make(chan *click.Click)}
+		uc := application.NewRedirectURLUseCaseWithWorkers(fixedLink{link: link}, recorder, 1)
+		req := application.RedirectRequest{ShortCode: "queued"}
+		_, execErr := uc.Execute(ctx, req)
+		require.NoError(t, execErr)
+		synctest.Wait()
+		midnight := time.Now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+		time.Sleep(time.Until(midnight.Add(-time.Second)))
+		accepted = time.Now().UTC()
+		_, execErr = uc.Execute(ctx, req)
+		require.NoError(t, execErr)
+		time.Sleep(2 * time.Second)
+		<-recorder.pending
+		recorded = <-recorder.pending
+		uc.Shutdown()
+	})
+	require.True(t, recorded.ClickedAt.Equal(accepted), "recorded %s instead of %s", recorded.ClickedAt, accepted)
+	clicks := repository.NewSQLiteClickRepository(db)
+	require.NoError(t, clicks.Record(ctx, recorded))
+	stats, err := clicks.GetStatsByURL(ctx, link.ID)
+	require.NoError(t, err)
+	require.Equal(t, map[string]int64{accepted.Format(time.DateOnly): 1}, stats.ByDate)
+	window, err := clicks.GetStatsByURLAndTimeRange(ctx, link.ID, accepted.Add(-time.Second), accepted)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, window.TotalCount)
 }
