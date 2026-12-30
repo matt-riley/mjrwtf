@@ -29,6 +29,8 @@ make generate
 
 # Run database migrations
 export DATABASE_URL=./database.db
+# Generate a fresh token for this local shell
+export AUTH_TOKENS="$(openssl rand -hex 32)"
 make migrate-up
 
 # Build and run the server
@@ -41,4 +43,7 @@ make build-server
 ```bash
 curl http://localhost:8080/health
 curl http://localhost:8080/ready
+curl -H "Authorization: Bearer $AUTH_TOKENS" http://localhost:8080/api/urls
 ```
+
+See the [configuration guide](../configuration/) for available settings.
