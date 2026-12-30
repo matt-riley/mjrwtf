@@ -38,6 +38,20 @@ services:
       - URL_STATUS_CHECKER_CONCURRENCY
       - URL_STATUS_CHECKER_ARCHIVE_LOOKUP_ENABLED
       - URL_STATUS_CHECKER_ARCHIVE_RECHECK_INTERVAL
+
+      # Security, notifications and networking
+      - SECURE_COOKIES
+      - REDIRECT_RATE_LIMIT_PER_MINUTE
+      - API_RATE_LIMIT_PER_MINUTE
+      - LOG_STACK_TRACES
+      - METRICS_AUTH_ENABLED
+      - ENABLE_HSTS
+      - DISCORD_WEBHOOK_URL
+      - TAILSCALE_ENABLED
+      - TAILSCALE_HOSTNAME
+      - TAILSCALE_AUTH_KEY
+      - TAILSCALE_STATE_DIR
+      - TAILSCALE_CONTROL_URL
     volumes:
       - ${DATA_DIR:-./data}:/app/data
     restart: unless-stopped
