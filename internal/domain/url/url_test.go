@@ -251,6 +251,31 @@ func TestValidateOriginalURL(t *testing.T) {
 		wantErr     error
 	}{
 		{
+			name:        "authority http://[::1]/",
+			originalURL: "http://[::1]/",
+			wantErr:     nil,
+		},
+		{
+			name:        "authority https://[::1]:65535/",
+			originalURL: "https://[::1]:65535/",
+			wantErr:     nil,
+		},
+		{
+			name:        "authority https://example.com:0/",
+			originalURL: "https://example.com:0/",
+			wantErr:     ErrInvalidOriginalURL,
+		},
+		{
+			name:        "authority https://example.com:99999/",
+			originalURL: "https://example.com:99999/",
+			wantErr:     ErrInvalidOriginalURL,
+		},
+		{
+			name:        "authority https://:8080/path",
+			originalURL: "https://:8080/path",
+			wantErr:     ErrMissingURLHost,
+		},
+		{
 			name:        "valid https URL",
 			originalURL: "https://example.com",
 			wantErr:     nil,

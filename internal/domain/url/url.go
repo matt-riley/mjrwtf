@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -90,8 +91,15 @@ func ValidateOriginalURL(originalURL string) error {
 	}
 
 	// URL must have a host
-	if parsedURL.Host == "" {
+	if parsedURL.Hostname() == "" {
 		return ErrMissingURLHost
+	}
+
+	if port := parsedURL.Port(); port != "" {
+		number, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || number == 0 {
+			return ErrInvalidOriginalURL
+		}
 	}
 
 	return nil
