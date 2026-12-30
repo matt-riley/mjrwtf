@@ -406,8 +406,14 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if s.bgCancel != nil {
 		s.bgCancel()
 	}
+	httpErr := s.httpServer.Shutdown(ctx)
+	var checkerDone chan struct{}
 	if s.urlStatusChecker != nil {
-		s.urlStatusChecker.Shutdown()
+		checkerDone = make(chan struct{})
+		go func() {
+			s.urlStatusChecker.Shutdown()
+			close(checkerDone)
+		}()
 	}
 
 	// Shutdown session store cleanup goroutine
@@ -416,18 +422,29 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 
 	// Shutdown redirect use case workers
+	var clickErr error
 	if s.redirectUseCase != nil {
-		s.redirectUseCase.Shutdown()
+		clickErr = s.redirectUseCase.ShutdownContext(ctx)
 	}
 
 	for _, limiter := range s.rateLimiters {
 		limiter.Shutdown()
 	}
 
-	if err := s.httpServer.Shutdown(ctx); err != nil {
-		return fmt.Errorf("failed to shutdown server: %w", err)
+	if httpErr != nil {
+		return fmt.Errorf("failed to shutdown server: %w", httpErr)
 	}
 
+	if clickErr != nil {
+		return fmt.Errorf("failed to drain clicks: %w", clickErr)
+	}
+	if checkerDone != nil {
+		select {
+		case <-checkerDone:
+		case <-ctx.Done():
+			return fmt.Errorf("failed to stop URL status checker: %w", ctx.Err())
+		}
+	}
 	s.logger.Info().Msg("HTTP server stopped")
 	return nil
 }
