@@ -115,7 +115,8 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     authToken: 'e2e-token',
   };
 
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
+    ctx.serverLogs = "";
     ctx.hostPort = await getFreePort();
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mjrwtf-e2e-'));
@@ -164,7 +165,7 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     }
   });
 
-  test.afterAll(async () => {
+  test.afterEach(async () => {
     try {
       if (ctx.serverProc && ctx.serverProc.exitCode == null) {
         ctx.serverProc.kill('SIGTERM');
@@ -195,6 +196,34 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
         }
       }
     }
+  });
+
+  async function login(page) {
+    const origin = `http://127.0.0.1:${ctx.hostPort}`;
+    await page.goto(origin + '/login');
+    await page.fill('#auth_token', ctx.authToken);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(origin + '/dashboard');
+    return origin;
+  }
+
+  async function createPair(page, origin) {
+    const codes = [];
+    for (const name of ['keep', 'remove']) {
+      const response = await page.request.post(origin + '/api/urls', {
+        data: { original_url: 'https://example.com/' + name },
+      });
+      expect(response.status()).toBe(201);
+      codes.push((await response.json()).short_code);
+    }
+    return codes;
+  }
+
+  test('an empty account offers to create the first URL', async ({ page }) => {
+    const origin = await login(page);
+    await page.goto(origin + '/dashboard?limit=1&offset=20');
+    await expect(page.getByText('No URLs Yet')).toBeVisible();
+    await expect(page.getByText('Create Your First URL')).toBeVisible();
   });
 
   test('submitting /create writes urls row to file-backed DB', async ({ page }) => {
@@ -303,20 +332,25 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     await expect(copy).toContainText('Copy failed');
   });
 
+  test('stale offsets and deletion of the last row return to a populated page', async ({ page }) => {
+    const origin = await login(page);
+    await createPair(page, origin);
+    const dashboard = origin + '/dashboard?limit=1&offset=';
+    await page.goto(dashboard + '20');
+    await expect(page).toHaveURL(dashboard + '1');
+    const row = page.locator('tr[data-short-code]');
+    await expect(row).toHaveCount(1);
+    const deleted = await row.getAttribute('data-short-code');
+    await row.getByText('Delete').click();
+    await page.locator('#delete-modal').getByRole('button', { name: 'Delete' }).click();
+    await expect(page).toHaveURL(dashboard + '0');
+    await expect(row).toHaveCount(1);
+    await expect(row).not.toHaveAttribute('data-short-code', deleted);
+  });
+
   test('dashboard deletes only the confirmed link and handles errors', async ({ page }) => {
-    const origin = `http://127.0.0.1:${ctx.hostPort}`;
-    await page.goto(origin + '/login');
-    await page.fill('#auth_token', ctx.authToken);
-    await page.click('button[type="submit"]');
-    await page.waitForURL(origin + '/dashboard');
-    const codes = [];
-    for (const name of ['keep', 'remove']) {
-      const response = await page.request.post(origin + '/api/urls', {
-        data: { original_url: 'https://example.com/' + name },
-      });
-      expect(response.status()).toBe(201);
-      codes.push((await response.json()).short_code);
-    }
+    const origin = await login(page);
+    const codes = await createPair(page, origin);
     await page.reload();
     const row = code => page.locator('#url-row-' + code);
     const dialog = page.locator('#delete-modal');
