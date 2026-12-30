@@ -9,6 +9,8 @@ mjr.wtf is configured via environment variables.
 
 At least one token must be set for the server to start:
 
+Generate a fresh random token before startup. The old sample token is rejected, including during rotation.
+
 - Preferred: `AUTH_TOKENS` (comma-separated, supports rotation)
 - Legacy: `AUTH_TOKEN` (single token; used only if `AUTH_TOKENS` is unset)
 
@@ -77,10 +79,10 @@ Environment variables (Go duration format like `5m`, `6h`, `168h`):
 - `URL_STATUS_CHECKER_GONE_RECHECK_INTERVAL` (default: `24h`)
 - `URL_STATUS_CHECKER_BATCH_SIZE` (default: `100`)
 - `URL_STATUS_CHECKER_CONCURRENCY` (default: `5`)
-- `URL_STATUS_CHECKER_ARCHIVE_LOOKUP_ENABLED` (default: `true`)
+- `URL_STATUS_CHECKER_ARCHIVE_LOOKUP_ENABLED` (default: `false`)
 - `URL_STATUS_CHECKER_ARCHIVE_RECHECK_INTERVAL` (default: `168h`)
 
-**Privacy note:** When enabled, the checker makes outbound HTTP requests to destination URLs and (if archive lookup is enabled) to `https://archive.org/wayback/available`.
+**Privacy note:** Archive lookups disclose the full scheme, host, port and path for eligible gone links. URLs with a query, fragment or embedded credentials are excluded. When enabled, the checker makes outbound HTTP requests to destination URLs and (if archive lookup is enabled) to `https://archive.org/wayback/available`.
 
 Example:
 

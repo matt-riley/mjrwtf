@@ -15,7 +15,7 @@ A simple URL shortener written in Go with SQLite storage, built for speed and ea
 - **Web Dashboard** - Modern UI for managing URLs with session-based authentication
 - **Terminal UI** - Interactive TUI for command-line enthusiasts
 - **Click Analytics** - Track clicks with timestamps, user agents, referrers, and optional GeoIP
-- **URL Health Checks** - Optional periodic checks for dead links with Wayback Machine integration
+- **URL Health Checks** - Optional periodic checks for dead links with opt-in Wayback Machine lookups
 - **Rate Limiting** - Redirects, API requests and form submissions use the direct peer IP. Clients behind a proxy share its budget. See [security settings](SECURITY.md) for limits, Tailscale browser restrictions and background status checks.
 - **Production Ready** - Prometheus metrics, structured logging, health checks, CORS, security headers
 - **Easy Deployment** - Docker images (multi-arch), Docker Compose, or standalone binaries
@@ -28,6 +28,7 @@ cd mjrwtf
 
 # 1. Copy and configure environment variables
 cp .env.example .env
+# Generate a fresh token with openssl rand -hex 32
 # Edit .env and set AUTH_TOKENS (preferred) or AUTH_TOKEN (legacy, leave AUTH_TOKENS unset)
 # Compose forwards the settings in .env.example and fixes the container database path and port.
 

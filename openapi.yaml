@@ -79,7 +79,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '415':
-          description: Tailscale mode requires application/json for link creation
+          description: Session and Tailscale authentication require application/json for link creation
           content:
             application/json:
               schema:
@@ -704,7 +704,7 @@ components:
                 error: "Too Many Requests: rate limit exceeded"
 
     Forbidden:
-      description: Forbidden - insufficient permissions or cross-origin Tailscale request
+      description: Forbidden - insufficient permissions or cross-origin browser request
       content:
         application/json:
           schema:

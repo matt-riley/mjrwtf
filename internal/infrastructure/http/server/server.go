@@ -375,27 +375,19 @@ func (s *Server) setupPageRoutes(pageHandler *handlers.PageHandler) {
 	s.router.Get("/", pageHandler.Home)
 	forms := middleware.NewRateLimiterMiddleware(10, time.Minute)
 	s.rateLimiters = append(s.rateLimiters, forms)
-	formRoutes := s.router.With(middleware.NoStore)
 	if s.tailscaleServer != nil {
-		formRoutes = formRoutes.With(middleware.TailnetBrowserProtection)
+		private := s.router.With(middleware.NoStore, middleware.TailnetBrowserProtection)
+		whoIs := middleware.TailscaleAuth(s.tailscaleClient, s.logger)
+		private.With(middleware.LimitFormPosts(forms), whoIs).HandleFunc("/create", pageHandler.CreatePage)
+		private.With(whoIs).Get("/dashboard", pageHandler.Dashboard)
+		return
 	}
-	formRoutes = formRoutes.With(middleware.LimitFormPosts(forms))
+	pages := s.router.With(middleware.NoStore, http.NewCrossOriginProtection().Handler)
+	formRoutes := pages.With(middleware.LimitFormPosts(forms))
 	formRoutes.HandleFunc("/create", pageHandler.CreatePage)
-
-	// Login/logout routes - only needed in standard auth mode (when no Tailscale server is configured)
-	if s.tailscaleServer == nil {
-		formRoutes.HandleFunc("/login", pageHandler.Login)
-		s.router.With(middleware.NoStore).Get("/logout", pageHandler.Logout)
-	}
-
-	// Protected dashboard route
-	if s.tailscaleServer != nil {
-		// Tailscale mode: use WhoIs auth
-		s.router.With(middleware.NoStore, middleware.TailnetBrowserProtection, middleware.TailscaleAuth(s.tailscaleClient, s.logger)).Get("/dashboard", pageHandler.Dashboard)
-	} else {
-		// Standard mode: use session auth with redirect to login
-		s.router.With(middleware.NoStore, middleware.RequireSession(s.sessionStore, "/login")).Get("/dashboard", pageHandler.Dashboard)
-	}
+	formRoutes.HandleFunc("/login", pageHandler.Login)
+	pages.HandleFunc("/logout", pageHandler.Logout)
+	pages.With(middleware.RequireSession(s.sessionStore, "/login")).Get("/dashboard", pageHandler.Dashboard)
 }
 
 func (s *Server) setupRedirectRoutes(redirectHandler *handlers.RedirectHandler, redirectRateLimiter *middleware.RateLimiterMiddleware) {

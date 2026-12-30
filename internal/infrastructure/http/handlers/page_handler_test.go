@@ -527,8 +527,8 @@ func TestPageHandler_Dashboard_TailscaleUser_ShowsIdentityAndHidesLogout(t *test
 	if !strings.Contains(body, "mailto:alice@example.com") {
 		t.Fatalf("expected dashboard identity to be a mailto link")
 	}
-	if strings.Contains(body, "href=\"/logout\"") {
-		t.Fatalf("expected logout link to be hidden in Tailscale mode")
+	if strings.Contains(body, "action=\"/logout\"") {
+		t.Fatalf("expected logout form to be hidden in Tailscale mode")
 	}
 }
 
@@ -556,7 +556,7 @@ func TestPageHandler_Dashboard_SessionAuth_ShowsLogoutAndHidesTailscaleIdentity(
 	if strings.Contains(body, "Logged in as") {
 		t.Fatalf("expected dashboard to not include tailscale identity")
 	}
-	if !strings.Contains(body, "href=\"/logout\"") {
-		t.Fatalf("expected logout link to be shown for session auth")
+	if !strings.Contains(body, "action=\"/logout\"") {
+		t.Fatalf("expected logout form to be shown for session auth")
 	}
 }

@@ -332,7 +332,7 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     });
     expect(shortURL).toBe('https://sho.rt/' + shortCode);
 
-    await page.locator('a[href="/logout"]').click();
+    await page.locator('form[action="/logout"] button').click();
     await expect(page).toHaveURL(baseURL + '/');
     await page.goBack();
     await expect(page).toHaveURL(baseURL + '/login');

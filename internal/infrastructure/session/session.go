@@ -3,6 +3,7 @@ package session
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"sync"
 	"time"
 )
@@ -11,6 +12,9 @@ const (
 	// CleanupInterval is how often expired sessions are removed from the store
 	CleanupInterval = 1 * time.Hour
 )
+
+// ErrSessionNotFound indicates that a session is missing or expired.
+var ErrSessionNotFound = errors.New("session not found or expired")
 
 // Session represents a user session
 type Session struct {
@@ -29,7 +33,7 @@ type Store struct {
 	once     sync.Once
 }
 
-// NewStore creates a new session store with the given TTL
+// NewStore creates a session store with an absolute lifetime of ttl.
 func NewStore(ttl time.Duration) *Store {
 	store := &Store{
 		sessions: make(map[string]*Session),
@@ -78,7 +82,7 @@ func (s *Store) Get(sessionID string) (*Session, bool) {
 	}
 
 	// Check if session is expired
-	if time.Now().After(session.ExpiresAt) {
+	if s.expired(session, time.Now()) {
 		return nil, false
 	}
 
@@ -94,18 +98,27 @@ func (s *Store) Delete(sessionID string) {
 	s.mu.Unlock()
 }
 
-// Refresh extends the expiration time of a session
+// Refresh extends the expiration time up to the session's absolute deadline.
 func (s *Store) Refresh(sessionID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	session, exists := s.sessions[sessionID]
 	if !exists {
-		return nil
+		return ErrSessionNotFound
 	}
 
-	session.ExpiresAt = time.Now().Add(s.ttl)
+	now := time.Now()
+	if s.expired(session, now) {
+		delete(s.sessions, sessionID)
+		return ErrSessionNotFound
+	}
+	session.ExpiresAt = session.CreatedAt.Add(s.ttl)
 	return nil
+}
+
+func (s *Store) expired(session *Session, now time.Time) bool {
+	return !now.Before(session.ExpiresAt) || !now.Before(session.CreatedAt.Add(s.ttl))
 }
 
 // cleanup removes expired sessions periodically
@@ -119,7 +132,7 @@ func (s *Store) cleanup() {
 			s.mu.Lock()
 			now := time.Now()
 			for id, session := range s.sessions {
-				if now.After(session.ExpiresAt) {
+				if s.expired(session, now) {
 					delete(s.sessions, id)
 				}
 			}

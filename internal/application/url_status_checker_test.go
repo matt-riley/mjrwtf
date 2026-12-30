@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -217,6 +218,46 @@ func TestURLStatusChecker_RunOnce_UpsertsOnFetchErrorWithoutNetwork(t *testing.T
 	assert.Nil(t, got.LastStatusCode)
 	require.NotNil(t, got.GoneAt)
 	assert.True(t, got.GoneAt.Equal(goneAt))
+}
+
+func TestURLStatusChecker_SkipsSensitiveArchiveLookups(t *testing.T) {
+	for _, original := range []string{
+		"https://example.com/path?token=secret", "https://example.com/path?",
+		"https://example.com/path#secret", "https://example.com/path#",
+		"https://user:secret@example.com/path", "https://example.com/%zz",
+	} {
+		archive := "https://web.archive.org/old"
+		due := &urlstatus.DueURL{URLID: 1, OriginalURL: original, ArchiveURL: &archive}
+		repo := &fakeURLStatusRepo{due: []*urlstatus.DueURL{due}}
+		client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			assert.Equal(t, "example.com", req.URL.Hostname())
+			return &http.Response{StatusCode: http.StatusGone, Body: http.NoBody}, nil
+		})}
+		checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{ArchiveLookupEnabled: true}, zerolog.Nop(),
+			WithURLStatusCheckerHTTPClient(client))
+		checker.RunOnce(t.Context())
+		require.Len(t, repo.upserts, 1)
+		assert.Nil(t, repo.upserts[0].ArchiveURL)
+		assert.Nil(t, repo.upserts[0].ArchiveCheckedAt)
+	}
+}
+
+func TestURLStatusChecker_RequestErrorsDoNotLogURLs(t *testing.T) {
+	for _, original := range []string{"https://example.com/?token=secret", "https://example.com/secret"} {
+		var logs bytes.Buffer
+		repo := &fakeURLStatusRepo{due: []*urlstatus.DueURL{{URLID: 1, OriginalURL: original}}}
+		client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "example.com" && req.URL.RawQuery == "" {
+				return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+			}
+			return nil, errors.New("request failed")
+		})}
+		checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{ArchiveLookupEnabled: true}, zerolog.New(&logs),
+			WithURLStatusCheckerHTTPClient(client))
+		checker.RunOnce(t.Context())
+		require.Contains(t, logs.String(), "failed")
+		assert.NotContains(t, logs.String(), "secret")
+	}
 }
 
 func TestURLStatusChecker_RunOnce_PerformsArchiveLookupWhenEnabled(t *testing.T) {

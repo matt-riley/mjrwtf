@@ -35,6 +35,9 @@ func TestStandardURLRouteAuthenticationContract(t *testing.T) {
 		for _, auth := range []string{"session", "bearer", "none"} {
 			t.Run(route.method+route.path+"/"+auth, func(t *testing.T) {
 				req := httptest.NewRequest(route.method, route.path, strings.NewReader(route.body))
+				if route.method == http.MethodPost {
+					req.Header.Set("Content-Type", "application/json")
+				}
 				switch auth {
 				case "session":
 					req.AddCookie(&http.Cookie{Name: middleware.SessionCookieName, Value: sess.ID})

@@ -94,7 +94,13 @@ func TestFormProtection(t *testing.T) {
 			}
 			require.Equal(t, 413, submit("auth_token="+strings.Repeat("a", 16384), 0).Code)
 			for i := 1; i < 10; i++ {
-				require.NotEqual(t, 429, submit("auth_token=invalid&original_url=https://example.com", i).Code)
+				body := "auth_token=invalid&original_url=https://example.com"
+				want := http.StatusUnauthorized
+				if tc.tailnet {
+					body = "original_url="
+					want = http.StatusBadRequest
+				}
+				require.Equal(t, want, submit(body, i).Code)
 			}
 			limited := submit("auth_token=invalid", 10)
 			require.Equal(t, 429, limited.Code)
@@ -115,4 +121,54 @@ func TestAuthenticatedAPINoStore(t *testing.T) {
 	srv.router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+}
+
+func TestSessionBrowserProtection(t *testing.T) {
+	srv := protectedFixture(t, false)
+	sess, err := srv.sessionStore.Create("alice")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		method, path, origin, site, media string
+		want                              int
+	}{
+		{"POST", "/api/urls", "https://sibling.example.com", "same-site", "text/plain", 403},
+		{"POST", "/api/urls", "https://sibling.example.com", "", "application/json", 403},
+		{"DELETE", "/api/urls/abc", "", "same-site", "", 403},
+		{"POST", "/api/urls", "", "", "text/plain", 415},
+		{"GET", "/logout", "", "", "", 405},
+		{"POST", "/logout", "https://sibling.example.com", "same-site", "", 403},
+		{"POST", "/login", "https://sibling.example.com", "same-site", "", 403},
+		{"POST", "/api/urls", "http://example.com", "same-origin", "application/json", 201},
+		{"POST", "/logout", "http://example.com", "same-origin", "", 303},
+		{"GET", "/api/urls", "", "", "", 401},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"original_url":"https://example.org"}`))
+		req.AddCookie(&http.Cookie{Name: middleware.SessionCookieName, Value: sess.ID})
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		if tc.site != "" {
+			req.Header.Set("Sec-Fetch-Site", tc.site)
+		}
+		if tc.media != "" {
+			req.Header.Set("Content-Type", tc.media)
+		}
+		w := httptest.NewRecorder()
+		srv.router.ServeHTTP(w, req)
+		require.Equal(t, tc.want, w.Code, "%+v", tc)
+	}
+}
+
+func TestTailnetCreateUsesDashboardIdentity(t *testing.T) {
+	srv := protectedFixture(t, true)
+	req := httptest.NewRequest("POST", "/create", strings.NewReader("original_url=https://example.com/owned"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://example.com")
+	w := httptest.NewRecorder()
+	srv.router.ServeHTTP(w, req)
+	require.Equal(t, 200, w.Code)
+	require.NotContains(t, w.Body.String(), `name="auth_token"`)
+	w = httptest.NewRecorder()
+	srv.router.ServeHTTP(w, httptest.NewRequest("GET", "/dashboard", nil))
+	require.Contains(t, w.Body.String(), "https://example.com/owned")
 }

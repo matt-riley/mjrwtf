@@ -9,6 +9,8 @@ var (
 	ErrUnsupportedDatabaseURLScheme = errors.New("DATABASE_URL has unsupported scheme")
 	// ErrMissingAuthToken is returned when AUTH_TOKEN is not set or is empty.
 	ErrMissingAuthToken = errors.New("AUTH_TOKEN is required")
+	// ErrExampleAuthToken is returned when an active token is the example placeholder.
+	ErrExampleAuthToken = errors.New("replace the example authentication token")
 	// ErrInvalidServerPortRange is returned when SERVER_PORT is outside the range 1..65535.
 	ErrInvalidServerPortRange = errors.New("SERVER_PORT must be between 1 and 65535")
 	// ErrInvalidRedirectRateLimit is returned when REDIRECT_RATE_LIMIT_PER_MINUTE is < 1.

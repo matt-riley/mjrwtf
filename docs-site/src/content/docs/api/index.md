@@ -55,7 +55,7 @@ All API requests and responses use `application/json` content type unless otherw
 
 **POST** `/api/urls`
 
-Creates a new shortened URL. In Tailscale mode, send `Content-Type: application/json` to avoid a 415 response. Cross-origin browser requests to the protected API receive 403.
+Creates a new shortened URL. For cookie sessions and Tailscale, send `Content-Type: application/json` to avoid a 415 response. Cross-origin browser writes using either identity receive 403.
 
 **Authentication:** Required
 

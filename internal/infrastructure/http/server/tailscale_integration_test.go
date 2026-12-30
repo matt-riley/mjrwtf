@@ -62,7 +62,6 @@ func TestTailscaleMode_PublicRoutesAccessible(t *testing.T) {
 		{"home page", "/", http.MethodGet},
 		{"health check", "/health", http.MethodGet},
 		{"ready check", "/ready", http.MethodGet},
-		{"create page", "/create", http.MethodGet},
 	}
 
 	for _, route := range publicRoutes {
@@ -116,6 +115,7 @@ func TestTailscaleMode_AdminRoutesProtected(t *testing.T) {
 		method string
 	}{
 		{"dashboard", "/dashboard", http.MethodGet},
+		{"create page", "/create", http.MethodGet},
 		{"API list URLs", "/api/urls", http.MethodGet},
 	}
 
@@ -232,6 +232,7 @@ func TestTailscaleMode_WhoIsFailure(t *testing.T) {
 		method string
 	}{
 		{"/dashboard", http.MethodGet},
+		{"/create", http.MethodPost},
 		{"/api/urls", http.MethodGet},
 	}
 

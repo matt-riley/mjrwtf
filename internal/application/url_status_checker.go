@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -241,12 +242,14 @@ func (c *URLStatusChecker) runOnce(ctx context.Context) {
 func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, item *urlstatus.DueURL) {
 	code, err := c.fetchStatusCode(ctx, item.OriginalURL)
 	if err != nil {
-		c.logger.Debug().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: check failed")
+		// HTTP errors can include the full destination, including query secrets.
+		c.logger.Debug().Str("short_code", item.ShortCode).Msg("url status checker: check failed")
 	}
 
 	code64 := int64(code)
 	isGone := urlstatus.IsGoneStatusCode(code)
 	isServerError := code >= 500 && code < 600
+	canArchive := archiveEligible(item.OriginalURL)
 
 	st := &urlstatus.URLStatus{
 		URLID:          item.URLID,
@@ -261,12 +264,12 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 			st.GoneAt = &now
 		}
 
-		if c.cfg.ArchiveLookupEnabled {
+		if c.cfg.ArchiveLookupEnabled && canArchive {
 			shouldLookup := item.ArchiveCheckedAt == nil || now.Sub(*item.ArchiveCheckedAt) >= c.cfg.ArchiveRecheckInterval
 			if shouldLookup {
 				archiveURL, lookupErr := c.lookupWayback(ctx, item.OriginalURL)
 				if lookupErr != nil {
-					c.logger.Debug().Err(lookupErr).Str("short_code", item.ShortCode).Msg("url status checker: archive lookup failed")
+					c.logger.Debug().Str("short_code", item.ShortCode).Msg("url status checker: archive lookup failed")
 					// Preserve previous archive state so that failed lookups are retried sooner.
 					st.ArchiveURL = item.ArchiveURL
 					st.ArchiveCheckedAt = item.ArchiveCheckedAt
@@ -306,6 +309,12 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 		st.ArchiveCheckedAt = nil
 	}
 
+	// Drop any fallback saved before the privacy check was introduced.
+	if !canArchive {
+		st.ArchiveURL = nil
+		st.ArchiveCheckedAt = nil
+	}
+
 	if err := c.repo.Upsert(ctx, st); err != nil {
 		c.logger.Error().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: failed to persist status")
 	}
@@ -337,6 +346,14 @@ type waybackAvailabilityResponse struct {
 			URL       string `json:"url"`
 		} `json:"closest"`
 	} `json:"archived_snapshots"`
+}
+
+// A stripped URL could point to a different resource. Skip the lookup entirely,
+// including empty query and fragment delimiters.
+func archiveEligible(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+		u.Hostname() != "" && u.User == nil && !strings.ContainsAny(rawURL, "?#")
 }
 
 func (c *URLStatusChecker) lookupWayback(ctx context.Context, rawURL string) (string, error) {

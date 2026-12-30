@@ -72,6 +72,11 @@ func (h *PageHandler) InternalError(w http.ResponseWriter, r *http.Request, mess
 	}
 }
 
+func isTailnetRequest(r *http.Request) bool {
+	profile, ok := middleware.GetTailscaleUser(r.Context())
+	return ok && profile != nil
+}
+
 // CreatePage renders the URL creation form page
 func (h *PageHandler) CreatePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -79,7 +84,7 @@ func (h *PageHandler) CreatePage(w http.ResponseWriter, r *http.Request) {
 	// Handle GET request - show empty form
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		w.WriteHeader(http.StatusOK)
-		if err := pages.Create().Render(r.Context(), w); err != nil {
+		if err := pages.Create(isTailnetRequest(r)).Render(r.Context(), w); err != nil {
 			_, _ = w.Write([]byte("Error rendering page"))
 		}
 		return
@@ -100,7 +105,7 @@ func (h *PageHandler) handleCreateURLForm(w http.ResponseWriter, r *http.Request
 	// Parse form data
 	if err := r.ParseForm(); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		if err := pages.CreateWithError("Invalid form data").Render(r.Context(), w); err != nil {
+		if err := pages.CreateWithError(isTailnetRequest(r), "Invalid form data").Render(r.Context(), w); err != nil {
 			_, _ = w.Write([]byte("Error rendering page"))
 		}
 		return
@@ -113,40 +118,42 @@ func (h *PageHandler) handleCreateURLForm(w http.ResponseWriter, r *http.Request
 	// Server-side validation
 	if originalURL == "" {
 		w.WriteHeader(http.StatusBadRequest)
-		if err := pages.CreateWithError("URL is required").Render(r.Context(), w); err != nil {
+		if err := pages.CreateWithError(isTailnetRequest(r), "URL is required").Render(r.Context(), w); err != nil {
 			_, _ = w.Write([]byte("Error rendering page"))
 		}
 		return
 	}
 
-	if authToken == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		if err := pages.CreateWithError("Authentication token is required").Render(r.Context(), w); err != nil {
-			_, _ = w.Write([]byte("Error rendering page"))
-		}
-		return
-	}
-
-	// Validate auth token using constant-time comparison to prevent timing attacks.
-	// Avoid early-exit across tokens to reduce timing signal during rotations.
-	match, configured := middleware.ValidateTokenConstantTime(authToken, h.authTokens)
-	if !configured {
-		w.WriteHeader(http.StatusInternalServerError)
-		if err := pages.CreateWithError("Server authentication configuration error").Render(r.Context(), w); err != nil {
-			_, _ = w.Write([]byte("Error rendering page"))
-		}
-		return
-	}
-	if !match {
-		w.WriteHeader(http.StatusUnauthorized)
-		if err := pages.CreateWithError("Invalid authentication token").Render(r.Context(), w); err != nil {
-			_, _ = w.Write([]byte("Error rendering page"))
-		}
-		return
-	}
-
-	// Create context with user ID (use typed context key for type safety)
 	userID := "authenticated-user"
+	if profile, ok := middleware.GetTailscaleUser(r.Context()); ok && profile != nil {
+		userID = profile.UserID()
+	} else {
+		if authToken == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			if err := pages.CreateWithError(isTailnetRequest(r), "Authentication token is required").Render(r.Context(), w); err != nil {
+				_, _ = w.Write([]byte("Error rendering page"))
+			}
+			return
+		}
+
+		// Validate auth token using constant-time comparison to prevent timing attacks.
+		// Avoid early-exit across tokens to reduce timing signal during rotations.
+		match, configured := middleware.ValidateTokenConstantTime(authToken, h.authTokens)
+		if !configured {
+			w.WriteHeader(http.StatusInternalServerError)
+			if err := pages.CreateWithError(isTailnetRequest(r), "Server authentication configuration error").Render(r.Context(), w); err != nil {
+				_, _ = w.Write([]byte("Error rendering page"))
+			}
+			return
+		}
+		if !match {
+			w.WriteHeader(http.StatusUnauthorized)
+			if err := pages.CreateWithError(isTailnetRequest(r), "Invalid authentication token").Render(r.Context(), w); err != nil {
+				_, _ = w.Write([]byte("Error rendering page"))
+			}
+			return
+		}
+	}
 	ctx := context.WithValue(r.Context(), middleware.UserIDKey, userID)
 
 	// Call the create URL use case
@@ -163,7 +170,7 @@ func (h *PageHandler) handleCreateURLForm(w http.ResponseWriter, r *http.Request
 
 	// Render success page with result
 	w.WriteHeader(http.StatusOK)
-	if err := pages.CreateWithResult(resp.ShortCode, resp.ShortURL, resp.OriginalURL).Render(r.Context(), w); err != nil {
+	if err := pages.CreateWithResult(isTailnetRequest(r), resp.ShortCode, resp.ShortURL, resp.OriginalURL).Render(r.Context(), w); err != nil {
 		_, _ = w.Write([]byte("Error rendering page"))
 	}
 }
@@ -202,7 +209,7 @@ func (h *PageHandler) renderErrorPage(w http.ResponseWriter, r *http.Request, er
 	}
 
 	w.WriteHeader(statusCode)
-	if err := pages.CreateWithError(errorMsg).Render(r.Context(), w); err != nil {
+	if err := pages.CreateWithError(isTailnetRequest(r), errorMsg).Render(r.Context(), w); err != nil {
 		_, _ = w.Write([]byte("Error rendering page"))
 	}
 }
@@ -391,8 +398,9 @@ func (h *PageHandler) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 // Logout handles the logout process
 func (h *PageHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodHead {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	cookie, err := r.Cookie(middleware.SessionCookieName)
