@@ -10,6 +10,28 @@ permissions:
   contents: read
 
 jobs:
+  browser:
+    uses: ./.github/workflows/playwright-e2e.yml
+
+  container:
+    name: Container smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Check entrypoint and release promotion
+        run: |
+          sudo apt-get update && sudo apt-get install -y sqlite3
+          go build -o bin/migrate ./cmd/migrate
+          sh scripts/test-entrypoint.sh
+          bash scripts/test-release-images.sh
+      - name: Build and probe the runtime image
+        run: |
+          docker build --build-arg VERSION="$GITHUB_SHA" -t mjrwtf:ci .
+          sh scripts/test-image-health.sh mjrwtf:ci
+
   workflow-policy:
     name: Workflow policy checks
     runs-on: ubuntu-latest
@@ -99,21 +121,22 @@ jobs:
     permissions:
       contents: read
     concurrency:
-      group: ${{ github.workflow }}:${{ github.ref }}:go-ci
-      cancel-in-progress: true
+      group: ${{ github.workflow }}:${{ github.event_name == 'pull_request' && github.ref || github.run_id }}:go-ci
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     name: Go checks
     uses: matt-riley/matt-riley-ci/.github/workflows/go-ci.yml@8526bf82dbe51e5c0f5db5a2fe7ad09b03a60107 # v4
     with:
       run-vet: false
       run-test: true
+      run-race: true
       run-fmt: true
 
   lint:
     permissions:
       contents: read
     concurrency:
-      group: ${{ github.workflow }}:${{ github.ref }}:lint
-      cancel-in-progress: true
+      group: ${{ github.workflow }}:${{ github.event_name == 'pull_request' && github.ref || github.run_id }}:lint
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     name: Lint (golangci-lint)
     uses: matt-riley/matt-riley-ci/.github/workflows/go-lint.yml@8526bf82dbe51e5c0f5db5a2fe7ad09b03a60107 # v4
     with:

@@ -12,7 +12,43 @@ permissions:
   pull-requests: write
 
 jobs:
+  checked-main:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      current: ${{ steps.head.outputs.current }}
+    steps:
+      - name: Wait for this push's CI, including browser, image and race checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The push workflows can start in either order. Never fall back to
+          # a different commit if the matching CI run has not appeared yet.
+          for attempt in {1..30}; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$SHA" \
+              --jq '.workflow_runs[0].id // empty')
+            if [[ -n "$run" ]]; then break; fi
+            sleep 5
+          done
+          test -n "$run"
+          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --exit-status --interval 20
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .conclusion | grep -Fx success
+      - name: Skip superseded commits
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ $current == "$GITHUB_SHA" ]]; then echo "current=true" >> "$GITHUB_OUTPUT"; fi
+
   release-please:
+    needs: checked-main
+    if: needs.checked-main.outputs.current == 'true'
     permissions:
       contents: write
       issues: write
@@ -28,6 +64,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      actions: read
     uses: ./.github/workflows/goreleaser.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
