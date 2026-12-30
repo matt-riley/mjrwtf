@@ -1,21 +1,53 @@
-name: GoReleaser
+name: Release artifacts
 
 on:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing published tag to rebuild (mjrwtf-vX.Y.Z)
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/goreleaser.yml
+      - .github/workflows/docker-publish.yml
+      - .github/workflows/release-please.yml
+      - .goreleaser.yaml
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-assets-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
+      - name: Validate published release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^mjrwtf-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          status=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')
+          [[ $status == false ]]
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -26,7 +58,7 @@ jobs:
       - name: Install templ
         run: |
           go install github.com/a-h/templ/cmd/templ@v0.3.1100
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Install sqlc
         run: |
@@ -39,12 +71,53 @@ jobs:
             tar -xz -C /tmp -f /tmp/sqlc.tar.gz
             mv /tmp/sqlc "$HOME/.local/bin/sqlc"
           fi
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           sqlc version
 
-      - name: Run GoReleaser
+      - name: Install GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
-          args: release --clean
+          install-only: true
+
+      - name: Build and smoke-test Linux amd64 assets
+        run: |
+          version=${TAG#mjrwtf-v}
+          version=${version:-0.0.0}
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1
+          sqlc generate
+          templ generate
+          mkdir assets
+          for name in server migrate; do
+            goreleaser build --snapshot --single-target --id "$name" --output "assets/${name}_${version}_linux_amd64"
+          done
+          cd assets
+          sha256sum -- *_linux_amd64 > checksums.txt
+          sha256sum --check checksums.txt
+          export DATABASE_URL="$RUNNER_TEMP/smoke.db" AUTH_TOKENS=smoke SERVER_PORT=18080
+          "./migrate_${version}_linux_amd64" up
+          "./server_${version}_linux_amd64" &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18080/ready
+
+      - name: Upload to the existing release and verify downloaded assets
+        if: github.event_name != 'pull_request'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" assets/* --clobber
+          mkdir verified
+          gh release download "$TAG" --dir verified --pattern '*_linux_amd64' --pattern checksums.txt
+          cd verified
+          cmp checksums.txt ../assets/checksums.txt
+          sha256sum --check checksums.txt
+
+  images:
+    needs: goreleaser
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      tag: ${{ inputs.tag }}

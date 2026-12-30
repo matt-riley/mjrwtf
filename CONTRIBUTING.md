@@ -8,7 +8,9 @@ Releases are automated:
 
 - **Release Please** opens/updates a Release PR based on conventional commits.
 - Merging that PR creates a semver tag (format: `mjrwtf-vX.Y.Z`) and publishes a GitHub Release.
-- The published release triggers **GoReleaser** to upload `server` + `migrate` binaries (and checksums), and also triggers the existing Docker publish workflow.
+- Release Please passes the published tag directly to **Release artifacts**. GoReleaser builds Linux amd64 binaries. The workflow runs migrations, checks server readiness, uploads both binaries and checksums, then downloads and verifies them. The image job checks both Linux architectures in GHCR.
+
+To retry a failed publication, run **Actions → Release artifacts → Run workflow** on `main` with the existing published tag, such as `mjrwtf-v0.11.12`. This replaces the matching assets on that release and rebuilds the exact image tag. Only the latest release updates floating image tags. No new release is created.
 
 To keep versioning predictable, prefer conventional commits (e.g. `feat: ...`, `fix: ...`). Use `feat!: ...` or a `BREAKING CHANGE:` footer for breaking changes.
 

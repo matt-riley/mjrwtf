@@ -1,9 +1,11 @@
 name: Docker Image Publish
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -11,11 +13,36 @@ permissions:
 
 jobs:
   docker-publish:
-    permissions:
-      contents: read
-      packages: write
-    uses: matt-riley/matt-riley-ci/.github/workflows/docker-ghcr-publish.yml@8526bf82dbe51e5c0f5db5a2fe7ad09b03a60107 # v4
-    with:
-      tag-name: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-    secrets:
-      token: ${{ secrets.GITHUB_TOKEN }}
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish and verify both image architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${TAG#mjrwtf-v}
+          tags=("$version")
+          # Rebuilding an older release must never move a floating tag backwards.
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]; then
+            tags+=("${version%.*}" "${version%%.*}" latest)
+          fi
+          args=()
+          for tag in "${tags[@]}"; do args+=(-t "$IMAGE:$tag"); done
+          docker buildx build --platform linux/amd64,linux/arm64 "${args[@]}" --push .
+          for tag in "${tags[@]}"; do
+            docker buildx imagetools inspect "$IMAGE:$tag" --raw |
+              jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | contains(["amd64","arm64"])'
+          done

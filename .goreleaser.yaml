@@ -31,30 +31,16 @@ builds:
 
 archives:
   - id: server
-    builds:
+    ids:
       - server
-    format: binary
+    formats: [binary]
     name_template: "server_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
   - id: migrate
-    builds:
+    ids:
       - migrate
-    format: binary
+    formats: [binary]
     name_template: "migrate_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
   name_template: checksums.txt
-
-# NOTE: This project expects an external tool (e.g., Release Please) to create and
-# publish the GitHub release before GoReleaser runs. The `mode: keep-existing`
-# setting tells GoReleaser to keep that pre-existing release and only attach
-# artifacts to it.
-#
-# CI workflows MUST ensure that:
-#   1. The release has already been created by Release Please (or similar).
-#   2. GoReleaser is only triggered after that release is fully available.
-#
-# If GoReleaser runs before the release exists, it may fail or behave
-# inconsistently. Adjust your workflow job ordering accordingly.
-release:
-  mode: keep-existing
