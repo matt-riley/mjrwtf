@@ -40,6 +40,19 @@ export AUTH_TOKEN=token-current
 - `REDIRECT_CLICK_WORKERS` (default: `100`)
 - `REDIRECT_CLICK_QUEUE_SIZE` (default: `REDIRECT_CLICK_WORKERS*2`)
 
+## Tailscale access
+
+Set `TAILSCALE_ENABLED=true`, `TAILSCALE_HOSTNAME` and a private, persistent
+`TAILSCALE_STATE_DIR`. Supply `TAILSCALE_AUTH_KEY` for unattended registration
+and optionally `TAILSCALE_CONTROL_URL` for a custom control plane.
+
+Open `http://<tailscale-hostname>:<SERVER_PORT>/dashboard` from the tailnet.
+The dashboard and URL API use Tailscale WhoIs instead of tokens or login sessions.
+Restrict access with your tailnet policy. The ordinary HTTP port serves only the
+home page, short-link redirects and health probes. Point `BASE_URL` at the
+public redirect origin. Funnel is unsupported. If the private listener cannot
+start, startup fails instead of falling back to public admin access.
+
 ## Observability + security
 
 - `SECURE_COOKIES` (default: `false`; enable with HTTPS)
