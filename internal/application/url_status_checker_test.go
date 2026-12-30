@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -239,4 +240,55 @@ func TestURLStatusChecker_RunOnce_PerformsArchiveLookupWhenEnabled(t *testing.T)
 	assert.True(t, got.ArchiveCheckedAt.Equal(fixedNow))
 	require.NotNil(t, got.ArchiveURL)
 	assert.Equal(t, wantArchive, *got.ArchiveURL)
+}
+
+func TestURLStatusChecker_TransientFailuresPreserveGoneRedirect(t *testing.T) {
+	ctx := context.Background()
+	for _, gone := range []int{http.StatusNotFound, http.StatusGone} {
+		t.Run(http.StatusText(gone), func(t *testing.T) {
+			now := time.Now()
+			archive := "https://web.archive.org/example"
+			due := &urlstatus.DueURL{URLID: 1, ShortCode: "gone", OriginalURL: "https://example.com", ArchiveURL: &archive, ArchiveCheckedAt: &now}
+			repo := &fakeURLStatusRepo{due: []*urlstatus.DueURL{due}}
+			urls := newMockURLRepository()
+			urls.urls[due.ShortCode] = &url.URL{ID: due.URLID, ShortCode: due.ShortCode, OriginalURL: due.OriginalURL, CreatedBy: "user", CreatedAt: now}
+			statuses := &mockURLStatusRepository{}
+			redirect := NewRedirectURLUseCaseWithOptions(urls, newMockClickRepository(), RedirectURLOptions{MaxWorkers: 1, QueueSize: 8, StatusRepo: statuses})
+			defer redirect.Shutdown()
+
+			var code int
+			client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if code == 0 {
+					return nil, context.DeadlineExceeded
+				}
+				return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(""))}, nil
+			})}
+			checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{BatchSize: 1, Concurrency: 1}, zerolog.Nop(), WithURLStatusCheckerHTTPClient(client))
+			for i, observation := range []int{gone, 0, http.StatusServiceUnavailable, http.StatusOK} {
+				code = observation
+				checker.RunOnce(ctx)
+				require.Len(t, repo.upserts, i+1)
+				st := repo.upserts[i]
+				statuses.status = st
+				due.LastStatusCode = st.LastStatusCode
+				due.GoneAt = st.GoneAt
+				due.ArchiveURL = st.ArchiveURL
+				due.ArchiveCheckedAt = st.ArchiveCheckedAt
+				resp, err := redirect.Execute(ctx, RedirectRequest{ShortCode: due.ShortCode})
+				require.NoError(t, err)
+				if code == http.StatusOK {
+					assert.False(t, resp.IsGone)
+					assert.Nil(t, st.GoneAt)
+					assert.Nil(t, st.ArchiveURL)
+					assert.Nil(t, st.ArchiveCheckedAt)
+					continue
+				}
+				assert.True(t, resp.IsGone)
+				assert.Equal(t, gone, resp.GoneStatusCode)
+				assert.Equal(t, &archive, resp.ArchiveURL)
+				assert.Equal(t, &now, st.ArchiveCheckedAt)
+				assert.Equal(t, repo.upserts[0].GoneAt, st.GoneAt)
+			}
+		})
+	}
 }

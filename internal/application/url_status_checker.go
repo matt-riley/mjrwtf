@@ -192,18 +192,6 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 	code, err := c.fetchStatusCode(ctx, item.OriginalURL)
 	if err != nil {
 		c.logger.Debug().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: check failed")
-		st := &urlstatus.URLStatus{
-			URLID:            item.URLID,
-			LastCheckedAt:    &now,
-			LastStatusCode:   nil,
-			GoneAt:           item.GoneAt,
-			ArchiveURL:       item.ArchiveURL,
-			ArchiveCheckedAt: item.ArchiveCheckedAt,
-		}
-		if err := c.repo.Upsert(ctx, st); err != nil {
-			c.logger.Error().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: failed to persist status")
-		}
-		return
 	}
 
 	code64 := int64(code)
@@ -250,8 +238,14 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 			st.ArchiveURL = item.ArchiveURL
 			st.ArchiveCheckedAt = item.ArchiveCheckedAt
 		}
-	} else if isServerError {
-		// Transient failure (e.g. 5xx) — preserve prior gone/archive state.
+	} else if err != nil || isServerError {
+		// A temporary failure cannot supersede a confirmed 404 or 410.
+		if err != nil {
+			st.LastStatusCode = nil
+		}
+		if item.GoneAt != nil && item.LastStatusCode != nil && urlstatus.IsGoneStatusCode(int(*item.LastStatusCode)) {
+			st.LastStatusCode = item.LastStatusCode
+		}
 		st.GoneAt = item.GoneAt
 		st.ArchiveURL = item.ArchiveURL
 		st.ArchiveCheckedAt = item.ArchiveCheckedAt
