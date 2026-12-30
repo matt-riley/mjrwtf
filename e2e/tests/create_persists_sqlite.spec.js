@@ -359,9 +359,23 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     page.on('request', request => {
       if (request.method() === 'DELETE') requests.push(request.url());
     });
-    await row(codes[0]).getByText('Delete').click();
-    await dialog.getByText('Cancel').click();
-    await expect(dialog).toHaveClass(/hidden/);
+    const opener = row(codes[0]).getByText('Delete');
+    const cancel = dialog.getByText('Cancel');
+    await opener.click();
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await cancel.click();
+    await expect(opener).toBeFocused();
+    await expect(dialog).toBeHidden();
     expect(requests).toEqual([]);
 
     const target = origin + '/api/urls/' + codes[1];
@@ -372,8 +386,9 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     await expect(row(codes[1])).toBeVisible();
     await Promise.all([page.waitForEvent('load'), confirm.click()]);
     expect(requests).toEqual([target, target]);
-    await expect(dialog).toHaveClass(/hidden/);
+    await expect(dialog).toBeHidden();
     await expect(row(codes[1])).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'URL Dashboard' })).toBeFocused();
     await expect(row(codes[0])).toBeVisible();
     await expect(page.getByText('Total URLs').locator('..').locator('p').last())
       .toHaveText(String(await page.locator('tr[data-short-code]').count()));
