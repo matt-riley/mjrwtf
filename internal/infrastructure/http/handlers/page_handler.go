@@ -77,7 +77,7 @@ func (h *PageHandler) CreatePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	// Handle GET request - show empty form
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		w.WriteHeader(http.StatusOK)
 		if err := pages.Create().Render(r.Context(), w); err != nil {
 			_, _ = w.Write([]byte("Error rendering page"))
@@ -306,7 +306,7 @@ func (h *PageHandler) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	// Handle GET request - show login form
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		w.WriteHeader(http.StatusOK)
 		if err := pages.Login("").Render(r.Context(), w); err != nil {
 			_, _ = w.Write([]byte("Error rendering page"))
@@ -391,7 +391,10 @@ func (h *PageHandler) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 // Logout handles the logout process
 func (h *PageHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	// Get session cookie
+	if r.Method == http.MethodHead {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	cookie, err := r.Cookie(middleware.SessionCookieName)
 	if err == nil && cookie.Value != "" {
 		// Delete session from store

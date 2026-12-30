@@ -10,6 +10,10 @@ info:
     mode, URL operations use Tailscale identity instead. Metrics authentication is
     controlled separately by METRICS_AUTH_ENABLED and uses Bearer tokens when enabled.
     
+    ## HEAD requests
+    GET routes also support HEAD with no response body. Probing a short link
+    with HEAD returns its redirect or gone status without recording a click.
+
     ## Rate Limiting
     The service implements rate limiting on the redirect endpoint and authenticated API routes to prevent abuse.
   version: 1.0.0

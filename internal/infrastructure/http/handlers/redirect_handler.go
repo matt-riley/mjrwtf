@@ -51,7 +51,7 @@ func (h *RedirectHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 	referrer := r.Header.Get("Referer")
 	userAgent := r.Header.Get("User-Agent")
 	country := ""
-	if h.lookup != nil {
+	if h.lookup != nil && r.Method != http.MethodHead {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil {
 			host = r.RemoteAddr
@@ -61,10 +61,11 @@ func (h *RedirectHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 
 	// Execute redirect use case
 	resp, err := h.redirectUseCase.Execute(r.Context(), application.RedirectRequest{
-		ShortCode: shortCode,
-		Referrer:  referrer,
-		UserAgent: userAgent,
-		Country:   country,
+		ShortCode:     shortCode,
+		SkipAnalytics: r.Method == http.MethodHead,
+		Referrer:      referrer,
+		UserAgent:     userAgent,
+		Country:       country,
 	})
 
 	if err != nil {

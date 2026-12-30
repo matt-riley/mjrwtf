@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/matt-riley/mjrwtf/internal/adapters/geolocation"
 	"github.com/matt-riley/mjrwtf/internal/adapters/notification"
@@ -104,6 +105,7 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 	}
 
 	// Middleware stack (order matters)
+	r.Use(chimiddleware.GetHead)
 	r.Use(middleware.RequestID)
 	r.Use(middleware.SecurityHeaders(cfg.EnableHSTS))
 	r.Use(middleware.InjectLogger(logger))
@@ -128,7 +130,7 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 		// Note: Using "*" for allowed origins is a security risk in production.
 		// Configure ALLOWED_ORIGINS environment variable to restrict access to known domains.
 		AllowedOrigins:   origins,
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedMethods:   []string{"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
 		ExposedHeaders:   []string{"Link", "X-Request-ID"},
 		AllowCredentials: false,
@@ -406,8 +408,10 @@ func (s *Server) setupAPIRoutes(urlHandler *handlers.URLHandler, analyticsHandle
 
 			r.Post("/", urlHandler.Create)
 			r.Get("/", urlHandler.List)
+			r.Head("/", urlHandler.List)
 			r.Delete("/{shortCode}", urlHandler.Delete)
 			r.Get("/{shortCode}/analytics", analyticsHandler.GetAnalytics)
+			r.Head("/{shortCode}/analytics", analyticsHandler.GetAnalytics)
 		})
 	})
 }
