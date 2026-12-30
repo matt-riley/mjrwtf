@@ -164,6 +164,19 @@ func (r *SQLiteClickRepository) GetTotalClickCount(ctx context.Context, urlID in
 	return count, nil
 }
 
+// GetTotalClickCounts fetches all nonzero counts for a page in one query.
+func (r *SQLiteClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	rows, err := r.queries.GetTotalClickCounts(ctx, urlIDs)
+	if err != nil {
+		return nil, mapClickSQLError(err)
+	}
+	counts := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		counts[row.UrlID] = row.Count
+	}
+	return counts, nil
+}
+
 // GetClicksByCountry returns click counts grouped by country for a URL
 func (r *SQLiteClickRepository) GetClicksByCountry(ctx context.Context, urlID int64) (map[string]int64, error) {
 	rows, err := r.queries.GetClicksByCountry(ctx, urlID)

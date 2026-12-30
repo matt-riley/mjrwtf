@@ -174,6 +174,10 @@ func (m *mockClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, url
 	return &click.TimeRangeStats{}, nil
 }
 
+func (m *mockClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	return nil, nil
+}
+
 func (m *mockClickRepository) GetTotalClickCount(ctx context.Context, urlID int64) (int64, error) {
 	if m.getTotalClickCountDelay > 0 {
 		select {

@@ -7,6 +7,7 @@ package sqliterepo
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -337,6 +338,51 @@ func (q *Queries) GetTotalClickCountInTimeRange(ctx context.Context, arg GetTota
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const getTotalClickCounts = `-- name: GetTotalClickCounts :many
+SELECT url_id, COUNT(*) AS count
+FROM clicks
+WHERE url_id IN (/*SLICE:url_ids*/?)
+GROUP BY url_id
+`
+
+type GetTotalClickCountsRow struct {
+	UrlID int64 `json:"url_id"`
+	Count int64 `json:"count"`
+}
+
+func (q *Queries) GetTotalClickCounts(ctx context.Context, urlIds []int64) ([]GetTotalClickCountsRow, error) {
+	query := getTotalClickCounts
+	var queryParams []interface{}
+	if len(urlIds) > 0 {
+		for _, v := range urlIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:url_ids*/?", strings.Repeat(",?", len(urlIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:url_ids*/?", "NULL", 1)
+	}
+	rows, err := q.query(ctx, nil, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetTotalClickCountsRow{}
+	for rows.Next() {
+		var i GetTotalClickCountsRow
+		if err := rows.Scan(&i.UrlID, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getURLStatusByURLID = `-- name: GetURLStatusByURLID :one

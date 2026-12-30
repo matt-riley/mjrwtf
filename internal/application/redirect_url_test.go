@@ -124,6 +124,10 @@ func (m *mockClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, url
 	return nil, nil
 }
 
+func (m *mockClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	return nil, nil
+}
+
 func (m *mockClickRepository) GetTotalClickCount(ctx context.Context, urlID int64) (int64, error) {
 	return 0, nil
 }
@@ -731,6 +735,10 @@ func (m *blockingClickRepository) GetStatsByURL(ctx context.Context, urlID int64
 
 func (m *blockingClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, urlID int64, startTime, endTime time.Time) (*click.TimeRangeStats, error) {
 	return &click.TimeRangeStats{}, nil
+}
+
+func (m *blockingClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	return nil, nil
 }
 
 func (m *blockingClickRepository) GetTotalClickCount(ctx context.Context, urlID int64) (int64, error) {

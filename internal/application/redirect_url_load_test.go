@@ -42,6 +42,10 @@ func (m *slowMockClickRepository) GetStatsByURLAndTimeRange(ctx context.Context,
 	return &click.TimeRangeStats{}, nil
 }
 
+func (m *slowMockClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	return nil, nil
+}
+
 func (m *slowMockClickRepository) GetTotalClickCount(ctx context.Context, urlID int64) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
