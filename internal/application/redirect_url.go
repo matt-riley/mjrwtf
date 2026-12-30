@@ -51,7 +51,10 @@ type RedirectURLUseCase struct {
 	statusRepo    urlstatus.Repository
 	clickRepo     click.Repository
 	clickTaskChan chan clickRecordTask
-	done          chan struct{}
+	workerCtx     context.Context
+	cancelWorkers context.CancelFunc
+	workersDone   chan struct{}
+	stopped       bool
 
 	workersWg    sync.WaitGroup
 	callbackMu   sync.RWMutex
@@ -101,16 +104,17 @@ func NewRedirectURLUseCaseWithOptions(urlRepo url.Repository, clickRepo click.Re
 		logger = *opts.Logger
 	}
 
+	workerCtx, cancelWorkers := context.WithCancel(context.Background())
 	uc := &RedirectURLUseCase{
 		urlRepo:       urlRepo,
 		statusRepo:    opts.StatusRepo,
 		clickRepo:     clickRepo,
 		clickTaskChan: make(chan clickRecordTask, queueSize),
-		done:          make(chan struct{}),
-		maxWorkers:    maxWorkers,
-		queueSize:     queueSize,
-		logger:        logger,
-		metrics:       opts.Metrics,
+		workerCtx:     workerCtx, cancelWorkers: cancelWorkers, workersDone: make(chan struct{}),
+		maxWorkers: maxWorkers,
+		queueSize:  queueSize,
+		logger:     logger,
+		metrics:    opts.Metrics,
 	}
 
 	uc.updateQueueDepth()
@@ -131,26 +135,47 @@ func (uc *RedirectURLUseCase) WithClickCallback(callback func()) *RedirectURLUse
 	return uc
 }
 
-// Shutdown gracefully shuts down the worker pool.
-// It prevents new task submissions and waits for all queued tasks to be processed.
-// Once Shutdown is called:
-// - New task submissions via Execute() are rejected (tasks are dropped)
-// - All tasks already in clickTaskChan are processed before workers exit
-// - The method blocks until all workers have finished processing
+// Shutdown waits for all accepted tasks to finish.
 func (uc *RedirectURLUseCase) Shutdown() {
+	_ = uc.ShutdownContext(context.Background())
+}
+
+// ShutdownContext stops accepting clicks and drains the queue until ctx expires.
+func (uc *RedirectURLUseCase) ShutdownContext(ctx context.Context) error {
 	uc.shutdownOnce.Do(func() {
 		uc.submitMu.Lock()
-		close(uc.done)
+		uc.stopped = true
 		close(uc.clickTaskChan)
 		uc.submitMu.Unlock()
 
-		uc.workersWg.Wait()
-		uc.updateQueueDepth()
+		go func() {
+			uc.workersWg.Wait()
+			uc.cancelWorkers()
+			uc.updateQueueDepth()
+			close(uc.workersDone)
+		}()
 	})
+
+	select {
+	case <-uc.workersDone:
+		return nil
+	case <-ctx.Done():
+		uc.cancelWorkers()
+		// A blocked writer may never return. Account for unclaimed tasks here.
+		dropped := 0
+		for range uc.clickTaskChan {
+			dropped++
+		}
+		if dropped > 0 && uc.metrics != nil && uc.metrics.RedirectClickDroppedTotal != nil {
+			uc.metrics.RedirectClickDroppedTotal.Add(float64(dropped))
+		}
+		uc.updateQueueDepth()
+		uc.logger.Warn().Err(ctx.Err()).Int("queued_dropped", dropped).Msg("click recording interrupted during shutdown")
+		return ctx.Err()
+	}
 }
 
 // clickRecordWorker processes click recording tasks from the channel.
-// It drains all tasks from clickTaskChan before exiting, ensuring no queued tasks are lost during shutdown.
 func (uc *RedirectURLUseCase) clickRecordWorker() {
 	defer uc.workersWg.Done()
 
@@ -159,7 +184,10 @@ func (uc *RedirectURLUseCase) clickRecordWorker() {
 		cb := uc.onClickRecorded
 		uc.callbackMu.RUnlock()
 
-		bgCtx := context.Background()
+		if uc.workerCtx.Err() != nil {
+			uc.dropTask("shutdown deadline expired")
+			continue
+		}
 
 		uc.updateQueueDepth()
 
@@ -172,7 +200,7 @@ func (uc *RedirectURLUseCase) clickRecordWorker() {
 			continue
 		}
 
-		if err := uc.clickRepo.Record(bgCtx, newClick); err != nil {
+		if err := uc.clickRepo.Record(uc.workerCtx, newClick); err != nil {
 			uc.recordFailure(err, "failed to record click")
 		}
 
@@ -222,11 +250,9 @@ func (uc *RedirectURLUseCase) enqueueClick(task clickRecordTask) {
 	uc.submitMu.RLock()
 	defer uc.submitMu.RUnlock()
 
-	select {
-	case <-uc.done:
+	if uc.stopped {
 		uc.dropTask("shutdown in progress")
 		return
-	default:
 	}
 
 	select {
