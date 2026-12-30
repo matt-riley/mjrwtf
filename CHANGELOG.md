@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.15](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.14...mjrwtf-v0.11.15) (2026-12-30)
+
+
+### Bug Fixes
+
+* **docs:** update css-what to 8.1.0 across the SVG toolchain ([#730](https://github.com/matt-riley/mjrwtf/issues/730)) ([e900d2c](https://github.com/matt-riley/mjrwtf/commit/e900d2cac8f2e8737b2668eb088981dabe078802))
+
 ## [0.11.14](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.13...mjrwtf-v0.11.14) (2026-12-30)
 
 
