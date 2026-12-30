@@ -61,7 +61,7 @@ EXPOSE 8080
 # Starts checking after 5 seconds, times out after 3 seconds
 # Retries 3 times before marking as unhealthy
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
+    CMD curl -f "http://localhost:${SERVER_PORT:-8080}/health" || exit 1
 
 # Run migrations, then start the server
 ENTRYPOINT ["./docker-entrypoint.sh"]
