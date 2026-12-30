@@ -105,7 +105,7 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 				<div class="bg-white rounded-lg shadow-md p-6">
 					<div class="flex items-center justify-between">
 						<div>
-							<p class="text-sm text-gray-600 mb-1">Total Clicks</p>
+							<p class="text-sm text-gray-600 mb-1">Clicks on this page</p>
 							<p class="text-3xl font-bold text-gray-900">{ fmt.Sprintf("%d", calculateTotalClicks(clickCounts)) }</p>
 						</div>
 						<div class="text-green-600 text-4xl" role="img" aria-label="Chart">📊</div>
@@ -114,7 +114,7 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 				<div class="bg-white rounded-lg shadow-md p-6">
 					<div class="flex items-center justify-between">
 						<div>
-							<p class="text-sm text-gray-600 mb-1">Avg. Clicks/URL</p>
+							<p class="text-sm text-gray-600 mb-1">Average clicks per URL on this page</p>
 							<p class="text-3xl font-bold text-gray-900">{ fmt.Sprintf("%.1f", calculateAvgClicksForPage(clickCounts)) }</p>
 						</div>
 						<div class="text-purple-600 text-4xl" role="img" aria-label="Target">🎯</div>
