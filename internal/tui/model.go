@@ -53,10 +53,12 @@ type model struct {
 	cfg           tui_config.Config
 	warnings      []string
 
-	spinner     spinner.Model
-	loading     bool
-	listRequest uint64
-	status      string
+	spinner          spinner.Model
+	loading          bool
+	listRequest      uint64
+	listLoaded       bool
+	initialListError string
+	status           string
 
 	createInput   textinput.Model
 	createLoading bool
@@ -445,12 +447,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loading = false
 		if msg.err != nil {
+			if !m.listLoaded {
+				m.initialListError = fmt.Sprintf("List failed: %v", msg.err)
+			}
 			if m.mode != modeBrowsing {
 				return m, nil
 			}
 			m.status = fmt.Sprintf("List failed: %v", msg.err)
 			return m, nil
 		}
+		m.listLoaded = true
+		m.initialListError = ""
 		if msg.offset != m.offset {
 			m.cursor = 0
 		}
@@ -669,6 +676,9 @@ func (m model) mainLine() string {
 			return styles.MutedStyle.Render(fmt.Sprintf("%s Loading URLs...", m.spinner.View()))
 		}
 
+		if m.initialListError != "" {
+			return styles.WarningPanelStyle.Render(styles.ErrorStyle.Render(m.initialListError) + "\nPress [r] to retry.")
+		}
 		if len(m.filtered) == 0 {
 			msgText := "No URLs yet. Press [c] to create one, or [r] to refresh."
 			if strings.TrimSpace(m.appliedQuery) != "" {
