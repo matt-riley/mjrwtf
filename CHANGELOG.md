@@ -1,13 +1,15 @@
 # Changelog
 
-## Unreleased
-
-### Security
-
-* Discord webhook delivery failures no longer log the webhook URL. If you shared logs from an earlier version, replace the webhook in Discord, update `DISCORD_WEBHOOK_URL` and restart the server.
-
 ## [0.11.16](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.15...mjrwtf-v0.11.16) (2026-12-30)
 
+### Security and upgrade guidance
+
+* If you shared logs from an earlier version, replace the Discord webhook, update `DISCORD_WEBHOOK_URL` and restart the server. Delivery errors now omit webhook secrets.
+* Replace the old sample authentication token before upgrading. Dashboard sessions expire 24 hours after login. Logout now requires POST.
+* Tailscale creation uses the dashboard identity. Tailscale disables CORS. Session and Tailscale API clients must send `Content-Type: application/json` when creating links.
+* Rate limits use the direct peer IP. Clients behind a reverse proxy share a budget. Form submissions share a separate limit of 10 per minute.
+* Background checks connect directly and block non-public destinations. Wayback lookups now require explicit opt-in and skip URLs with credentials, queries or fragments. Check existing settings if you copied an earlier example.
+* This release also limits stored click headers and metric labels, filters terminal control characters and protects dashboard data after logout.
 
 ### Bug Fixes
 
