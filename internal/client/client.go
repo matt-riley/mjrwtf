@@ -131,10 +131,10 @@ func (c *Client) GetAnalytics(ctx context.Context, shortCode string, startTime, 
 	u := c.resolve("/api/urls/" + url.PathEscape(shortCode) + "/analytics")
 	q := u.Query()
 	if startTime != nil {
-		q.Set("start_time", startTime.UTC().Format(time.RFC3339))
+		q.Set("start_time", startTime.UTC().Format(time.RFC3339Nano))
 	}
 	if endTime != nil {
-		q.Set("end_time", endTime.UTC().Format(time.RFC3339))
+		q.Set("end_time", endTime.UTC().Format(time.RFC3339Nano))
 	}
 	u.RawQuery = q.Encode()
 
