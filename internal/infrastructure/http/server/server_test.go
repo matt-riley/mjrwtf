@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/config"
+	"github.com/matt-riley/mjrwtf/internal/migrations"
+	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 )
 
@@ -675,4 +677,39 @@ func TestServer_SecurityHeaders_HSTS_Disabled(t *testing.T) {
 	if hsts != "" {
 		t.Errorf("expected no HSTS header when disabled, got %q", hsts)
 	}
+}
+
+func TestReadinessRequiresMigrations(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	srv, err := New(testConfig(), db, testLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stopFixture(t, srv)
+	check := func(want int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		srv.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ready", nil))
+		if rec.Code != want {
+			t.Errorf("want %d, got %d: %s", want, rec.Code, rec.Body)
+		}
+	}
+	check(503)
+	goose.SetBaseFS(migrations.SQLiteMigrations)
+	if err := goose.SetDialect("sqlite3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.UpTo(db, migrations.SQLiteDir, 1); err != nil {
+		t.Fatal(err)
+	}
+	check(503)
+	if err := goose.Up(db, migrations.SQLiteDir); err != nil {
+		t.Fatal(err)
+	}
+	check(200)
 }

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -237,6 +238,30 @@ func (c *Config) Validate() error {
 
 	if c.ServerPort < 1 || c.ServerPort > 65535 {
 		return ErrInvalidServerPortRange
+	}
+
+	origin, err := url.Parse(c.BaseURL)
+	if err != nil || (origin.Scheme != "http" && origin.Scheme != "https") || origin.Hostname() == "" ||
+		origin.User != nil || strings.ContainsAny(c.BaseURL, "?#") || strings.HasSuffix(origin.Host, ":") ||
+		(origin.EscapedPath() != "" && origin.EscapedPath() != "/") {
+		return ErrInvalidBaseURL
+	}
+	if port := origin.Port(); port != "" {
+		n, parseErr := strconv.ParseUint(port, 10, 16)
+		if parseErr != nil || n == 0 {
+			return ErrInvalidBaseURL
+		}
+	}
+	if c.DBTimeout <= 0 {
+		return ErrInvalidDBTimeout
+	}
+	switch c.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return ErrInvalidLogLevel
+	}
+	if c.LogFormat != "json" && c.LogFormat != "pretty" {
+		return ErrInvalidLogFormat
 	}
 
 	if c.RedirectRateLimitPerMinute < 1 {
