@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+* Discord webhook delivery failures no longer log the webhook URL. If you shared logs from an earlier version, replace the webhook in Discord, update `DISCORD_WEBHOOK_URL` and restart the server.
+
 ## [0.11.15](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.14...mjrwtf-v0.11.15) (2026-12-30)
 
 

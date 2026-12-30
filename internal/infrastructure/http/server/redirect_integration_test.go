@@ -33,6 +33,17 @@ func TestServer_RedirectEndpoint(t *testing.T) {
 		checkLocation    bool
 	}{
 		{
+			name:      "oversized analytics headers still redirect",
+			shortCode: "largeheaders",
+			existingURL: &url.URL{
+				ShortCode: "largeheaders", OriginalURL: "https://example.com/test",
+				CreatedBy: "test-user", CreatedAt: time.Now(),
+			},
+			referrer:       "https://example.com/" + strings.Repeat("r", 100000),
+			userAgent:      strings.Repeat("u", 100000),
+			expectedStatus: http.StatusFound, expectedLocation: "https://example.com/test", checkLocation: true,
+		},
+		{
 			name:      "successful redirect",
 			shortCode: "test123",
 			existingURL: &url.URL{

@@ -195,6 +195,14 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 		}
 	</div>
 	<script>
+		// Hide sensitive content before a browser snapshots the page for Back.
+		window.addEventListener('pagehide', () => {
+			document.documentElement.hidden = true;
+		});
+		window.addEventListener('pageshow', event => {
+			if (event.persisted) window.location.reload();
+		});
+
 		async function deleteLink(form) {
 			const submit = form.querySelector('button');
 			if (submit.disabled) return;

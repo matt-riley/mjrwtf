@@ -16,7 +16,7 @@ A simple URL shortener written in Go with SQLite storage, built for speed and ea
 - **Terminal UI** - Interactive TUI for command-line enthusiasts
 - **Click Analytics** - Track clicks with timestamps, user agents, referrers, and optional GeoIP
 - **URL Health Checks** - Optional periodic checks for dead links with Wayback Machine integration
-- **Rate Limiting** - Per-IP rate limits for both redirects and API endpoints
+- **Rate Limiting** - Redirects, API requests and form submissions use the direct peer IP. Clients behind a proxy share its budget. See [security settings](SECURITY.md) for limits, Tailscale browser restrictions and background status checks.
 - **Production Ready** - Prometheus metrics, structured logging, health checks, CORS, security headers
 - **Easy Deployment** - Docker images (multi-arch), Docker Compose, or standalone binaries
 

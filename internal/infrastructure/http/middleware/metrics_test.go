@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -106,7 +107,7 @@ func TestNormalizePath(t *testing.T) {
 		{"short code with dash", "/abc-123", "/{shortCode}"},
 		{"short code with underscore", "/abc_123", "/{shortCode}"},
 		{"short code mixed case", "/AbC123", "/{shortCode}"},
-		{"path with slashes", "/some/nested/path", "/some/nested/path"},
+		{"path with slashes", "/some/nested/path", "unknown"},
 	}
 
 	for _, tt := range tests {
@@ -154,5 +155,26 @@ func TestMetricsResponseWriter_Write(t *testing.T) {
 	}
 	if rw.status != http.StatusOK {
 		t.Errorf("expected status %d, got %d", http.StatusOK, rw.status)
+	}
+}
+
+func TestPrometheusMetrics_BoundedLabels(t *testing.T) {
+	m := metrics.New()
+	handler := PrometheusMetrics(m)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	for i := 0; i < 500; i++ {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/unrecognized/%d", i), nil)
+		req.Method = fmt.Sprintf("CUSTOM%d", i)
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	if got := testutil.CollectAndCount(m.HTTPRequestsTotal); got != 1 {
+		t.Fatalf("request series = %d, want 1", got)
+	}
+	if got := testutil.CollectAndCount(m.HTTPRequestDuration); got != 1 {
+		t.Fatalf("duration series = %d, want 1", got)
+	}
+	if got := testutil.ToFloat64(m.HTTPRequestsTotal.WithLabelValues("unknown", "unknown", "404")); got != 500 {
+		t.Fatalf("unknown requests = %v, want 500", got)
 	}
 }

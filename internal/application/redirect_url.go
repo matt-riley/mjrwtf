@@ -246,13 +246,14 @@ func (uc *RedirectURLUseCase) Execute(ctx context.Context, req RedirectRequest) 
 	if !resp.IsGone && uc.metrics != nil {
 		uc.metrics.RecordURLClick(req.ShortCode)
 	}
+	referrer, userAgent := click.BoundHeaders(req.Referrer, req.UserAgent)
 	uc.enqueueClick(clickRecordTask{
 		clickedAt: time.Now().UTC(),
 		urlID:     foundURL.ID,
 		shortCode: req.ShortCode,
-		referrer:  req.Referrer,
+		referrer:  referrer,
 		country:   req.Country,
-		userAgent: req.UserAgent,
+		userAgent: userAgent,
 	})
 
 	return &resp, nil

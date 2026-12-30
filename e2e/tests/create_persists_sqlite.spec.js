@@ -331,6 +331,12 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       timeout: DB_WRITE_PROPAGATION_TIMEOUT_MS,
     });
     expect(shortURL).toBe('https://sho.rt/' + shortCode);
+
+    await page.locator('a[href="/logout"]').click();
+    await expect(page).toHaveURL(baseURL + '/');
+    await page.goBack();
+    await expect(page).toHaveURL(baseURL + '/login');
+    await expect(page.locator('body')).not.toContainText(originalURL);
   });
 
   test('clipboard completion updates only the corresponding row and resets feedback', async ({ page }) => {

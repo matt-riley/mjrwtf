@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
@@ -31,6 +34,45 @@ type URLStatusCheckerConfig struct {
 }
 
 type URLStatusCheckerOption func(*URLStatusChecker)
+
+// ControlContext receives the numeric address selected by the dialer for each
+// connection attempt, including fallback addresses, before the socket connects.
+func checkDestination(_ context.Context, _, address string, _ syscall.RawConn) error {
+	target, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	ip := target.Addr().Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || (ip.Is6() && !publicIPv6.Contains(ip)) {
+		return fmt.Errorf("status checker blocked non-public address %s", ip)
+	}
+	for _, prefix := range reservedDestinations {
+		if prefix.Contains(ip) {
+			return fmt.Errorf("status checker blocked non-public address %s", ip)
+		}
+	}
+	return nil
+}
+
+// IsGlobalUnicast also accepts shared, documentation, benchmarking and
+// reserved space. Exclude transition ranges that can embed IPv4 destinations.
+var publicIPv6 = netip.MustParsePrefix("2000::/3")
+
+var reservedDestinations = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+}
 
 func WithURLStatusCheckerHTTPClient(client *http.Client) URLStatusCheckerOption {
 	return func(c *URLStatusChecker) {
@@ -85,6 +127,14 @@ func NewURLStatusChecker(repo urlstatus.Repository, cfg URLStatusCheckerConfig, 
 		repo: repo,
 		cfg:  cfg,
 		client: &http.Client{
+			Transport: &http.Transport{
+				// A proxy could resolve the destination outside our dialer.
+				DialContext:         (&net.Dialer{ControlContext: checkDestination}).DialContext,
+				ForceAttemptHTTP2:   true,
+				IdleConnTimeout:     90 * time.Second,
+				MaxIdleConns:        100,
+				TLSHandshakeTimeout: 10 * time.Second,
+			},
 			Timeout: 10 * time.Second,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				// Record the actual status code for the URL being checked (including 3xx).

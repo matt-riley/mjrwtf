@@ -630,10 +630,10 @@ func (m model) View() tea.View {
 	}
 
 	baseLabel := styles.MutedStyle.Render("Base URL:")
-	baseValue := styles.LinkStyle.Render(baseURL)
+	baseValue := styles.LinkStyle.Render(terminalText(baseURL))
 
 	if m.showingTable() && ((m.height > 0 && m.height < 12) || (m.width > 0 && m.width < 60)) {
-		body := styles.SelectedRowStyle.Render(m.filtered[m.cursor].ShortCode)
+		body := styles.SelectedRowStyle.Render(terminalText(m.filtered[m.cursor].ShortCode))
 		if m.height != 1 {
 			body += "\n" + "[j/k] move  [n/p] page  [q] quit"
 		}
@@ -677,7 +677,7 @@ func (m model) mainLine() string {
 		}
 
 		if m.initialListError != "" {
-			return styles.WarningPanelStyle.Render(styles.ErrorStyle.Render(m.initialListError) + "\nPress [r] to retry.")
+			return styles.WarningPanelStyle.Render(styles.ErrorStyle.Render(terminalText(m.initialListError)) + "\nPress [r] to retry.")
 		}
 		if len(m.filtered) == 0 {
 			msgText := "No URLs yet. Press [c] to create one, or [r] to refresh."
@@ -714,7 +714,7 @@ func (m model) mainLine() string {
 				created = u.CreatedAt.Format("2006-01-02 15:04:05")
 			}
 			rows = append(rows, []string{
-				u.ShortCode,
+				terminalText(u.ShortCode),
 				created,
 				fmt.Sprintf("%d", u.ClickCount),
 				truncate(u.OriginalURL, urlMax),
@@ -769,7 +769,7 @@ func (m model) createView() string {
 }
 
 func (m model) deleteConfirmView() string {
-	shortCode := styles.TitleStyle.Foreground(styles.Lavender).Render(m.deleteConfirmShortCode)
+	shortCode := styles.TitleStyle.Foreground(styles.Lavender).Render(terminalText(m.deleteConfirmShortCode))
 	maxURL := maxDetailURLWidth
 	if m.width > 0 {
 		maxURL = m.width - detailURLWidthMargin
@@ -872,6 +872,7 @@ func (m model) footer() string {
 	if status == "" {
 		status = " "
 	}
+	status = terminalText(status)
 	if m.width > 0 {
 		max := m.width - statusWidthMargin
 		if max < minStatusWidth {
@@ -970,7 +971,7 @@ func (m model) analyticsLines() []string {
 		return nil
 	}
 
-	shortCode := styles.TitleStyle.Foreground(styles.Lavender).Bold(false).Render(m.analytics.ShortCode)
+	shortCode := styles.TitleStyle.Foreground(styles.Lavender).Bold(false).Render(terminalText(m.analytics.ShortCode))
 	maxURL := maxDetailURLWidth
 	if m.width > 0 {
 		maxURL = m.width - detailURLWidthMargin
@@ -1082,7 +1083,7 @@ func formatDateMapSection(title string, in map[string]int64, maxItems int) []str
 
 	rowStyle := lipgloss.NewStyle().Background(styles.Surface0).Foreground(styles.Text).Padding(0, 1)
 	for _, k := range shown {
-		row := fmt.Sprintf("%s  %10d", k, in[k])
+		row := fmt.Sprintf("%s  %10d", terminalText(k), in[k])
 		inner = append(inner, rowStyle.Render(row))
 	}
 	if len(shown) < len(keys) {
