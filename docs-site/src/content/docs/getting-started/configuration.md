@@ -28,9 +28,9 @@ export AUTH_TOKEN=token-current
   - SQLite-only: set this to a **file path** (e.g. `./database.db`).
   - URL-form values (anything containing `://`) are rejected to avoid SQLite creating a local file literally named after the URL.
 - `SERVER_PORT` (default: 8080)
-- `BASE_URL` (default: http://localhost:8080)
+- `BASE_URL` defaults to `http://localhost:8080`. Use a public HTTP or HTTPS origin with a host and optional port or trailing slash. Credentials, path prefixes, queries and fragments are rejected.
 - `ALLOWED_ORIGINS` (default: `*`) applies only in standard mode. Tailscale mode disables CORS.
-- `DB_TIMEOUT` (default: `5s`)
+- `DB_TIMEOUT` must be a positive duration and defaults to `5s`.
 
 ## Rate limiting
 

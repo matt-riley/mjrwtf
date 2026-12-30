@@ -148,3 +148,33 @@ func TestLogger_LogLevel_ByStatusCode(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestLogUniqueFields(t *testing.T) {
+	var buf bytes.Buffer
+	h := RequestID(InjectLogger(zerolog.New(&buf))(Logger(http.NotFoundHandler())))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/test", nil))
+	decoder := json.NewDecoder(&buf)
+	if tok, err := decoder.Token(); err != nil || tok != json.Delim('{') {
+		t.Fatalf("expected log object: %v %v", tok, err)
+	}
+	seen := map[any]bool{}
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seen[key] {
+			t.Errorf("duplicate field %v", key)
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"method", "path", "request_id", "status"} {
+		if !seen[key] {
+			t.Errorf("missing %s", key)
+		}
+	}
+}

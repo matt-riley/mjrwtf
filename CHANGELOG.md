@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Before upgrading, check that BASE_URL is an HTTP(S) origin, DB_TIMEOUT is positive, LOG_LEVEL is debug, info, warn or error and LOG_FORMAT is json or pretty. Invalid settings now stop startup. Run migrations before checking readiness.
+
 ## [0.11.16](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.15...mjrwtf-v0.11.16) (2026-12-30)
 
 ### Security and upgrade guidance

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -838,5 +839,31 @@ func TestLoadConfig_InvalidDBTimeout(t *testing.T) {
 
 	if !errors.Is(err, ErrEnvVarNotDuration) {
 		t.Fatalf("Expected ErrEnvVarNotDuration, got: %v", err)
+	}
+}
+
+func TestLoadConfig_RejectsInvalidSettings(t *testing.T) {
+	t.Setenv("DATABASE_URL", "test.db")
+	t.Setenv("AUTH_TOKENS", "test")
+	for key, values := range map[string][]string{
+		"BASE_URL":   {"sho.rt", "http://", "ftp://sho.rt", "https://:80", "https://user@sho.rt", "https://sho.rt/prefix", "https://sho.rt?x", "https://sho.rt?", "https://sho.rt#x", "https://sho.rt#", "https://sho.rt:65536"},
+		"DB_TIMEOUT": {"0s", "-1s"},
+		"LOG_LEVEL":  {"inf0"},
+		"LOG_FORMAT": {"xml"},
+	} {
+		for _, value := range values {
+			t.Run(key+"="+value, func(t *testing.T) {
+				t.Setenv(key, value)
+				if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), key) {
+					t.Fatalf("want error naming %s, got %v", key, err)
+				}
+			})
+		}
+	}
+	for _, origin := range []string{"https://sho.rt", "http://localhost:8080/", "http://[::1]:8000"} {
+		t.Setenv("BASE_URL", origin)
+		if _, err := LoadConfig(); err != nil {
+			t.Errorf("%s: %v", origin, err)
+		}
 	}
 }

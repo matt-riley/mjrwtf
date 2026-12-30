@@ -262,7 +262,7 @@ Lightweight liveness check. Does not validate external dependencies.
 
 **GET** `/ready`
 
-Readiness check that validates dependencies (currently: database connectivity).
+Returns 503 if SQLite is unreachable or any embedded migration is missing. Check `DATABASE_URL` and run `migrate up`.
 
 **Authentication:** None
 

@@ -3,6 +3,11 @@ package config
 import "errors"
 
 var (
+	ErrInvalidBaseURL   = errors.New("BASE_URL must be an HTTP or HTTPS origin without credentials, path, query or fragment")
+	ErrInvalidDBTimeout = errors.New("DB_TIMEOUT must be positive")
+	ErrInvalidLogLevel  = errors.New("LOG_LEVEL must be debug, info, warn or error")
+	ErrInvalidLogFormat = errors.New("LOG_FORMAT must be json or pretty")
+
 	// ErrMissingDatabaseURL is returned when DATABASE_URL is not set or is empty.
 	ErrMissingDatabaseURL = errors.New("DATABASE_URL is required")
 	// ErrUnsupportedDatabaseURLScheme is returned when DATABASE_URL is URL-form (contains a scheme).

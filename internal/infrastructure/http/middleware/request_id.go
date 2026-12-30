@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -27,6 +28,8 @@ func RequestID(next http.Handler) http.Handler {
 	})
 }
 
+type requestFieldsKey struct{}
+
 // InjectLogger is a middleware that injects a logger with request-specific fields into the context.
 func InjectLogger(logger zerolog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -42,6 +45,7 @@ func InjectLogger(logger zerolog.Logger) func(http.Handler) http.Handler {
 
 			// Add logger to context
 			ctx := logging.WithLogger(r.Context(), requestLogger)
+			ctx = context.WithValue(ctx, requestFieldsKey{}, true)
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

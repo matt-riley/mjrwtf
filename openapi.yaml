@@ -387,7 +387,7 @@ paths:
       description: |
         Readiness check that validates required dependencies.
         
-        Currently this validates database connectivity via `PingContext`.
+        The database must be reachable and all embedded migrations must be applied.
       operationId: readinessCheck
       tags:
         - health

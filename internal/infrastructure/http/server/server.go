@@ -21,6 +21,7 @@ import (
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/config"
+	"github.com/matt-riley/mjrwtf/internal/infrastructure/database"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/http/handlers"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/http/middleware"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/metrics"
@@ -444,7 +445,8 @@ func (s *Server) readyCheckHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.db.PingContext(ctx); err != nil {
+	if err := database.CheckSchema(ctx, s.db); err != nil {
+		s.logger.Warn().Err(err).Msg("database not ready; check DATABASE_URL and run migrate up")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"status":"unavailable"}`))
 		return

@@ -88,10 +88,10 @@ func Logger(next http.Handler) http.Handler {
 			event = logger.Info()
 		}
 
-		event.
-			Str("method", r.Method).
-			Str("path", r.URL.Path).
-			Int("status", wrapped.status).
+		if r.Context().Value(requestFieldsKey{}) == nil {
+			event.Str("method", r.Method).Str("path", r.URL.Path)
+		}
+		event.Int("status", wrapped.status).
 			Int("size", wrapped.size).
 			Dur("duration", duration).
 			Msg("request completed")
