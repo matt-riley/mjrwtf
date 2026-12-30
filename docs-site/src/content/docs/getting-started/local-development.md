@@ -5,10 +5,11 @@ description: Run mjr.wtf locally without Docker.
 
 ## Prerequisites
 
-- Go toolchain (see `go.mod`)
+- Go toolchain (see `go.mod`), a C compiler and CGO enabled
+- Make, Node.js and npm for generation and the locked Tailwind build
 - Code generation tools:
-  - `sqlc` (v1.30.0+)
-  - `templ`
+  - `sqlc` (v1.30.0)
+  - `templ` (v0.3.1100)
 
 ```bash
 # Install sqlc (for database code generation)
@@ -24,7 +25,7 @@ go install github.com/a-h/templ/cmd/templ@v0.3.1100
 # Install dependencies
 go mod download
 
-# Generate code (sqlc + templ)
+# Generate code (sqlc, templ and CSS)
 make generate
 
 # Run database migrations

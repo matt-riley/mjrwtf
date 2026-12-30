@@ -4,13 +4,13 @@ Thank you for your interest in contributing to mjr.wtf! This guide will help you
 
 ## Releases
 
-Releases are automated:
+Release Please waits for successful CI on the current main commit, including race, browser and container tests.
 
 - **Release Please** opens/updates a Release PR based on conventional commits.
 - Merging that PR creates a semver tag (format: `mjrwtf-vX.Y.Z`) and publishes a GitHub Release.
-- Release Please passes the published tag directly to **Release artifacts**. GoReleaser builds Linux amd64 binaries. The workflow runs migrations, checks server readiness, uploads both binaries and checksums, then downloads and verifies them. The image job checks both Linux architectures in GHCR.
+- Release Please passes the published tag directly to **Release artifacts**. GoReleaser builds Linux amd64 binaries. The workflow runs migrations, checks server readiness, uploads both binaries and checksums, then downloads and verifies them. The image job publishes the exact version, starts both Linux architectures and checks their health. A separate job serializes floating tag updates and checks the latest release again.
 
-To retry a failed publication, run **Actions → Release artifacts → Run workflow** on `main` with the existing published tag, such as `mjrwtf-v0.11.12`. This replaces the matching assets on that release and rebuilds the exact image tag. Only the latest release updates floating image tags. No new release is created.
+To retry a failed publication, run **Actions → Release artifacts → Run workflow** on `main` with an existing published tag whose commit has a successful main CI run. This replaces the matching assets on that release and rebuilds the exact image tag. Only the latest release updates floating image tags. No new release is created.
 
 To keep versioning predictable, prefer conventional commits (e.g. `feat: ...`, `fix: ...`). Use `feat!: ...` or a `BREAKING CHANGE:` footer for breaking changes.
 
@@ -28,8 +28,10 @@ cd mjrwtf
 
 #### Install Code Generation Tools
 
+Use the Go version in `go.mod`, a C compiler with CGO enabled for SQLite, Make, Node.js and npm. Add `$(go env GOPATH)/bin` to your PATH. The stylesheet build installs its locked dependencies on first use. For `make check`, install the version of golangci-lint in `mise.toml` and `@apidevtools/swagger-cli`.
+
 ```bash
-# Install sqlc (for database code generation, requires v1.30.0+)
+# Install sqlc (for database code generation, v1.30.0)
 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
 
 # Install templ (for template code generation)
@@ -64,7 +66,7 @@ Follow these guidelines when making changes:
 
 - **Hexagonal Architecture**: Keep domain logic in `internal/domain/`, implementations in `internal/adapters/`
 - **After modifying SQL queries**: Run `make generate` or just `sqlc generate`
-- **After modifying templates**: Run `make generate` or just `templ generate`
+- **After modifying templates**: Run `make generate` or `make templ-generate` to rebuild both templates and CSS
 - **Before committing**: Run `make check` (automatically runs code generation, formatting, linting, and tests)
 - **Write tests**: All new features and bug fixes require tests
 
@@ -82,7 +84,7 @@ refactor: simplify repository error handling
 
 ### 6. Create Pull Request
 
-- Fill out the PR template completely
+- Describe the change, how you tested it and any upgrade steps
 - Reference related issues (e.g., "Closes #123")
 - Ensure all tests pass
 - Request review from maintainers
@@ -190,16 +192,19 @@ Even when Copilot generates the PR, **always review**:
 #### After Changing SQL Queries or Templates
 
 ```bash
-make generate          # Regenerate database and template code (or just `sqlc generate` / `templ generate`)
+make generate          # Regenerate database code, templates and CSS
 go build ./...         # Verify compilation
 make test              # Run all tests (automatically runs generation too)
 ```
 
 **Note:** If you're running `make test` or `make build`, code generation is automatic.
 
-#### After Creating Migration
+#### After Creating a Migration
+
+Add the new SQLite migration to the schema list in `sqlc.yaml`. The migration CLI reads the shell environment, so export a disposable database path even if you have a local `.env` file.
 
 ```bash
+export DATABASE_URL="$(mktemp -d)/migration-test.db"
 make build-migrate     # Rebuild migrate tool (migrations are embedded, automatically runs generation)
 make migrate-up        # Apply migration
 make migrate-status    # Verify migration applied
@@ -242,7 +247,7 @@ Infrastructure → Adapters → Domain
 
 ## Code of Conduct
 
-Please read and follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+Please read and follow the [Code of Conduct](https://github.com/matt-riley/mjrwtf/blob/main/CODE_OF_CONDUCT.md).
 
 Quick expectations:
 - Be respectful and inclusive

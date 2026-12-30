@@ -48,3 +48,6 @@ test-results/
 
 # Copilot CLI / agent working memory (keep local)
 thoughts/
+
+# Local repository snapshots
+/repomix-output.xml

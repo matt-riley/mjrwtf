@@ -291,8 +291,8 @@ func (s *URLService) Delete(ctx context.Context, shortCode, userID string) error
 
 ### Dependency Security
 
-- **Regular Updates**: Dependencies are updated weekly via Renovate
-- **Vulnerability Scanning**: `go mod verify` checks module integrity
+- **Regular Updates**: Renovate checks dependencies on the configured schedule
+- **Module integrity** — `go mod verify` checks cached dependencies for changes. It does not scan for known vulnerabilities.
 - **Version Pinning**: Production uses exact versions, not ranges
 - **Minimal Dependencies**: Only use necessary dependencies
 
@@ -322,13 +322,11 @@ func (s *URLService) Delete(ctx context.Context, shortCode, userID string) error
 - URL validation and scheme allowlisting
 - Authentication (Bearer token)
 - Parameterized queries (sqlc)
-- Authorization checks on all operations
-
-**Planned/Future Mitigations:**
-- Private IP protection (SSRF prevention)
-- Rate limiting for API endpoints
-- Security headers (CSP, X-Frame-Options, etc.)
-- Output encoding for user-generated content
+- Ownership checks for analytics and deletion
+- Public destination checks for the background status checker
+- Rate limits for the API, redirects and form submissions
+- Content Security Policy, frame protection and MIME sniffing protection
+- Context-aware escaping in templ pages
 
 ## Incident Response
 
