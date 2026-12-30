@@ -2,6 +2,7 @@ package database
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -14,20 +15,17 @@ const (
 )
 
 // NormalizeSQLiteDSN ensures our default SQLite settings are applied via DSN parameters.
-// If a caller already specifies _journal_mode, we don't override it.
+// Foreign keys must be enabled for every connection, including replacements.
 func NormalizeSQLiteDSN(dsn string) string {
-	parts := strings.SplitN(dsn, "?", 2)
-	if len(parts) == 2 {
-		for _, kv := range strings.Split(parts[1], "&") {
-			key, _, _ := strings.Cut(kv, "=")
-			if key == "_journal_mode" {
-				return dsn
-			}
+	path, query, _ := strings.Cut(dsn, "?")
+	params, _ := url.ParseQuery(query)
+	params.Del("_fk")
+	params.Set("_foreign_keys", "on")
+	if !params.Has("_journal_mode") && !params.Has("_journal") {
+		params.Set("_journal_mode", "WAL")
+		if !params.Has("_busy_timeout") && !params.Has("_timeout") {
+			params.Set("_busy_timeout", fmt.Sprint(SQLiteBusyTimeoutMs))
 		}
 	}
-
-	if len(parts) == 2 {
-		return dsn + fmt.Sprintf("&_journal_mode=WAL&_busy_timeout=%d", SQLiteBusyTimeoutMs)
-	}
-	return dsn + fmt.Sprintf("?_journal_mode=WAL&_busy_timeout=%d", SQLiteBusyTimeoutMs)
+	return path + "?" + params.Encode()
 }
