@@ -10,6 +10,10 @@ info:
     Authorization: Bearer YOUR_TOKEN_HERE
     ```
     
+    ## HEAD requests
+    GET routes also support HEAD with no response body. Probing a short link
+    with HEAD returns its redirect or gone status without recording a click.
+
     ## Rate Limiting
     The service implements rate limiting on the redirect endpoint and authenticated API routes to prevent abuse.
   version: 1.0.0

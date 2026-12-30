@@ -22,10 +22,11 @@ const (
 
 // RedirectRequest contains the data needed to redirect and track a short URL
 type RedirectRequest struct {
-	ShortCode string
-	Referrer  string
-	UserAgent string
-	Country   string
+	SkipAnalytics bool
+	ShortCode     string
+	Referrer      string
+	UserAgent     string
+	Country       string
 }
 
 // RedirectResponse contains the result of a redirect lookup
@@ -235,6 +236,10 @@ func (uc *RedirectURLUseCase) Execute(ctx context.Context, req RedirectRequest) 
 				resp.GoneStatusCode = int(*st.LastStatusCode)
 			}
 		}
+	}
+
+	if req.SkipAnalytics {
+		return &resp, nil
 	}
 
 	// Count successful redirects independently of analytics queue capacity or write failures.
