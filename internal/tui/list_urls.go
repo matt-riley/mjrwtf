@@ -31,6 +31,7 @@ type tuiURL struct {
 
 type listURLsMsg struct {
 	requestID uint64
+	offset    int
 	urls      []tuiURL
 	total     int
 	err       error
@@ -71,7 +72,7 @@ func listURLsCmd(cfg tui_config.Config, limit, offset int, requestID uint64) tea
 			// If the server doesn’t return total, still behave sensibly.
 			total = offset + len(out)
 		}
-		return listURLsMsg{requestID: requestID, urls: out, total: total}
+		return listURLsMsg{requestID: requestID, offset: offset, urls: out, total: total}
 	}
 }
 
@@ -86,7 +87,7 @@ func truncate(s string, max int) string {
 	return s[:max-1] + "…"
 }
 
-func (m *model) requestListURLs() tea.Cmd {
+func (m *model) requestListURLs(offset int) tea.Cmd {
 	m.listRequest++
-	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset, m.listRequest))
+	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, offset, m.listRequest))
 }

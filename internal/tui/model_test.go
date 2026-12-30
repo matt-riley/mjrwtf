@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -273,7 +276,7 @@ func TestModel_Update_CreateURLMsg_SuccessCopiesAndRefreshes(t *testing.T) {
 	if !mm.loading {
 		t.Fatalf("expected loading=true")
 	}
-	if mm.offset != 0 {
+	if mm.offset != 40 {
 		t.Fatalf("offset=%d", mm.offset)
 	}
 	if mm.cursor != 0 {
@@ -865,5 +868,96 @@ func TestBrowseViewport(t *testing.T) {
 	for range 20 {
 		m.cursorUp()
 		check(15)
+	}
+}
+
+func TestPageOffsets(t *testing.T) {
+	for _, tc := range []struct {
+		total    int
+		lastPage bool
+	}{{21, false}, {41, false}, {21, true}} {
+		var server []client.URLResponse
+		for i := range tc.total {
+			server = append(server, client.URLResponse{ShortCode: fmt.Sprintf("code%d", i)})
+		}
+		var fail, deleted atomic.Bool
+		currentURLs := func() []client.URLResponse {
+			items := server
+			if deleted.Load() {
+				if tc.lastPage {
+					items = items[:20]
+				} else {
+					items = items[1:]
+				}
+			}
+			return items
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if fail.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			items := currentURLs()
+			offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+			page := items[offset:min(offset+20, len(items))]
+			_ = json.NewEncoder(w).Encode(map[string]any{"urls": page, "total": len(items)})
+		}))
+		t.Cleanup(srv.Close)
+		m := newModel(tui_config.Config{BaseURL: srv.URL, Token: "t"}, nil)
+		load := func(cmd tea.Cmd, offset int) {
+			t.Helper()
+			if cmd == nil {
+				t.Fatal("missing request")
+			}
+			batch, ok := cmd().(tea.BatchMsg)
+			if !ok {
+				t.Fatal("missing batch")
+			}
+			next, _ := m.Update(batch[1]())
+			m = requireModel(t, next)
+			items := currentURLs()
+			page := items[offset:min(offset+20, len(items))]
+			if m.offset != offset || len(m.filtered) != len(page) {
+				t.Fatalf("offset %d: %v", m.offset, m.filtered)
+			}
+			for i, item := range page {
+				if m.filtered[i].ShortCode != item.ShortCode {
+					t.Fatalf("page %d: %v", offset, m.filtered)
+				}
+			}
+		}
+		load(m.Init(), 0)
+		if tc.lastPage {
+			next, cmd := m.nextPage()
+			m = requireModel(t, next)
+			load(cmd, 20)
+		}
+		deleted.Store(true)
+		code := m.filtered[0].ShortCode
+		next, cmd := m.Update(deleteURLMsg{shortCode: code})
+		m = requireModel(t, next)
+		load(cmd, 0)
+		if tc.total != 41 {
+			if _, cmd = m.nextPage(); cmd != nil {
+				t.Fatal("unexpected page")
+			}
+			continue
+		}
+		for _, offset := range []int{20, 0, 20} {
+			for _, failure := range []bool{true, false} {
+				fail.Store(failure)
+				expected := offset
+				if failure {
+					expected = m.offset
+				}
+				if offset == 0 {
+					next, cmd = m.prevPage()
+				} else {
+					next, cmd = m.nextPage()
+				}
+				m = requireModel(t, next)
+				load(cmd, expected)
+			}
+		}
 	}
 }

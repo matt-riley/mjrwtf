@@ -37,11 +37,9 @@ func (m model) nextPage() (tea.Model, tea.Cmd) {
 		m.status = "Already on last page"
 		return m, nil
 	}
-	m.offset += m.pageSize
 	m.loading = true
 	m.status = "Loading next page..."
-	m.cursor = 0
-	return m, m.requestListURLs()
+	return m, m.requestListURLs(m.offset + len(m.urls))
 }
 
 func (m model) prevPage() (tea.Model, tea.Cmd) {
@@ -52,14 +50,9 @@ func (m model) prevPage() (tea.Model, tea.Cmd) {
 		m.status = "Already on first page"
 		return m, nil
 	}
-	m.offset -= m.pageSize
-	if m.offset < 0 {
-		m.offset = 0
-	}
 	m.loading = true
 	m.status = "Loading previous page..."
-	m.cursor = 0
-	return m, m.requestListURLs()
+	return m, m.requestListURLs(max(0, m.offset-m.pageSize))
 }
 
 func (m *model) startFilter() {
