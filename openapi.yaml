@@ -321,20 +321,13 @@ paths:
                 type: string
                 example: "410 Gone"
         '429':
-          description: Too many requests - rate limit exceeded
-          headers:
-            Retry-After:
-              description: Seconds to wait before retrying
-              schema:
-                type: integer
-                minimum: 1
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          description: The destination could not be retrieved
           content:
             text/html:
               schema:
                 type: string
-                example: "Too Many Requests"
-        '500':
-          $ref: '#/components/responses/InternalServerError'
 
   /health:
     get:
@@ -658,7 +651,9 @@ components:
                 error: "Unauthorized: invalid token"
 
     TooManyRequests:
-      description: Too many requests - rate limit exceeded
+      description: |
+        Rate limit exceeded. The response is HTML when Accept includes text/html
+        without application/json. Other requests receive JSON by default.
       headers:
         Retry-After:
           description: Seconds to wait before retrying
@@ -666,6 +661,9 @@ components:
             type: integer
             minimum: 1
       content:
+        text/html:
+          schema:
+            type: string
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
