@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 )
@@ -105,5 +107,40 @@ func TestSQLiteURLStatusRepository_ListDueForStatusCheck(t *testing.T) {
 	}
 	if due[0].LastCheckedAt != nil {
 		t.Fatalf("ListDueForStatusCheck() LastCheckedAt = %v, want nil", due[0].LastCheckedAt)
+	}
+}
+
+func TestDueSelectionUsesSeparateCutoffsAndOldestFirst(t *testing.T) {
+	db, cleanup := setupSQLiteTestDB(t)
+	defer cleanup()
+	urls := NewSQLiteURLRepository(db)
+	statuses := NewSQLiteURLStatusRepository(db)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		code string
+		age  time.Duration
+		gone bool
+	}{
+		{"aliveFresh", time.Minute, false}, {"goneFresh", 4 * time.Hour, true},
+		{"aliveDue", 2 * time.Hour, false}, {"goneDue", 25 * time.Hour, true}, {"oldest", 50 * time.Hour, false},
+	} {
+		link, err := url.NewURL(tc.code, "https://example.com", "owner")
+		require.NoError(t, err)
+		require.NoError(t, urls.Create(t.Context(), link))
+		checked := now.Add(-tc.age)
+		st := &urlstatus.URLStatus{URLID: link.ID, LastCheckedAt: &checked}
+		if tc.gone {
+			st.GoneAt = &checked
+		}
+		require.NoError(t, statuses.Upsert(t.Context(), st))
+	}
+	for _, limit := range []int{2, 10} {
+		due, err := statuses.ListDueForStatusCheck(t.Context(), now.Add(-time.Hour), now.Add(-24*time.Hour), limit)
+		require.NoError(t, err)
+		want := []string{"oldest", "goneDue", "aliveDue"}
+		require.Len(t, due, min(len(want), limit))
+		for i, item := range due {
+			require.Equal(t, want[i], item.ShortCode)
+		}
 	}
 }

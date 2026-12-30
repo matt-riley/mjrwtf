@@ -209,11 +209,17 @@ func (c *URLStatusChecker) RunOnce(ctx context.Context) {
 }
 
 func (c *URLStatusChecker) runOnce(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
 	now := c.now().UTC()
 	aliveCutoff := now.Add(-c.cfg.AliveRecheckInterval)
 	goneCutoff := now.Add(-c.cfg.GoneRecheckInterval)
 
 	due, err := c.repo.ListDueForStatusCheck(ctx, aliveCutoff, goneCutoff, c.cfg.BatchSize)
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
 		c.logger.Error().Err(err).Msg("url status checker: failed to list due URLs")
 		return
@@ -225,9 +231,13 @@ func (c *URLStatusChecker) runOnce(ctx context.Context) {
 	sem := make(chan struct{}, c.cfg.Concurrency)
 	var wg sync.WaitGroup
 
+dispatch:
 	for _, item := range due {
-		item := item
-		sem <- struct{}{}
+		select {
+		case <-ctx.Done():
+			break dispatch
+		case sem <- struct{}{}:
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -240,7 +250,13 @@ func (c *URLStatusChecker) runOnce(ctx context.Context) {
 }
 
 func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, item *urlstatus.DueURL) {
+	if ctx.Err() != nil {
+		return
+	}
 	code, err := c.fetchStatusCode(ctx, item.OriginalURL)
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
 		// HTTP errors can include the full destination, including query secrets.
 		c.logger.Debug().Str("short_code", item.ShortCode).Msg("url status checker: check failed")
@@ -248,7 +264,9 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 
 	code64 := int64(code)
 	isGone := urlstatus.IsGoneStatusCode(code)
-	isServerError := code >= 500 && code < 600
+	// Authentication challenges and temporary refusals are not evidence of recovery.
+	inconclusive := code >= 500 || code == http.StatusRequestTimeout || code == http.StatusTooEarly ||
+		code == http.StatusTooManyRequests || code == http.StatusUnauthorized || code == http.StatusForbidden
 	canArchive := archiveEligible(item.OriginalURL)
 
 	st := &urlstatus.URLStatus{
@@ -291,7 +309,7 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 			st.ArchiveURL = item.ArchiveURL
 			st.ArchiveCheckedAt = item.ArchiveCheckedAt
 		}
-	} else if err != nil || isServerError {
+	} else if err != nil || inconclusive {
 		// A temporary failure cannot supersede a confirmed 404 or 410.
 		if err != nil {
 			st.LastStatusCode = nil
@@ -315,7 +333,10 @@ func (c *URLStatusChecker) checkAndPersist(ctx context.Context, now time.Time, i
 		st.ArchiveCheckedAt = nil
 	}
 
-	if err := c.repo.Upsert(ctx, st); err != nil {
+	if ctx.Err() != nil {
+		return
+	}
+	if err := c.repo.Upsert(ctx, st); err != nil && ctx.Err() == nil {
 		c.logger.Error().Err(err).Str("short_code", item.ShortCode).Msg("url status checker: failed to persist status")
 	}
 }

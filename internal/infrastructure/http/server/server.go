@@ -340,12 +340,16 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	listUseCase := application.NewListURLsUseCase(urlRepo, clickRepo)
 	deleteUseCase := application.NewDeleteURLUseCase(urlRepo)
 	getAnalyticsUseCase := application.NewGetAnalyticsUseCase(urlRepo, clickRepo)
+	var redirectStatus urlstatus.Repository
+	if s.config.URLStatusCheckerEnabled {
+		redirectStatus = urlStatusRepo
+	}
 	s.redirectUseCase = application.NewRedirectURLUseCaseWithOptions(urlRepo, clickRepo, application.RedirectURLOptions{
 		MaxWorkers: s.config.RedirectClickWorkers,
 		QueueSize:  s.config.RedirectClickQueueSize,
 		Logger:     &s.logger,
 		Metrics:    s.metrics,
-		StatusRepo: urlStatusRepo,
+		StatusRepo: redirectStatus,
 	})
 
 	s.urlStatusChecker = application.NewURLStatusChecker(urlStatusRepo, application.URLStatusCheckerConfig{

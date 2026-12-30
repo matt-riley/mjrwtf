@@ -15,7 +15,7 @@ A simple URL shortener written in Go with SQLite storage, built for speed and ea
 - **Web Dashboard** - Create and manage URLs with a dashboard session. Outside a session, use an API token or Tailscale identity to create a link.
 - **Terminal UI** - Run `mjr tui --help` for options. Set `MJR_BASE_URL` to the final API address so create and delete requests avoid redirects.
 - **Click Analytics** - Track clicks with timestamps, user agents, referrers, and optional GeoIP
-- **URL Health Checks** - Optional periodic checks for dead links with opt-in Wayback Machine lookups
+- **URL Health Checks** - Optional periodic checks for dead links with opt-in Wayback Machine lookups. Disabling checks restores redirects and retains stored status for later use.
 - **Rate Limiting** - Redirects, API requests and form submissions use the direct peer IP. Clients behind a proxy share its budget. See [security settings](SECURITY.md) for limits, Tailscale browser restrictions and background status checks.
 - **Production Ready** - Prometheus metrics, structured logging, health checks, CORS, security headers
 - **Easy Deployment** - Docker images (multi-arch), Docker Compose, or standalone binaries

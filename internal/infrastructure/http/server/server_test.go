@@ -173,25 +173,27 @@ func TestServer_MiddlewareOrder(t *testing.T) {
 func TestServer_CORSMiddleware(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
-
 	cfg := testConfig()
-
+	cfg.AllowedOrigins = "https://first.example, https://second.example"
 	srv, err := New(cfg, db, testLogger())
 	if err != nil {
-		t.Fatalf("failed to create server: %v", err)
+		t.Fatal(err)
 	}
 	defer stopFixture(t, srv)
 
-	req := httptest.NewRequest(http.MethodOptions, "/health", nil)
-	req.Header.Set("Origin", "http://example.com")
-	req.Header.Set("Access-Control-Request-Method", "GET")
-	rec := httptest.NewRecorder()
-
-	srv.router.ServeHTTP(rec, req)
-
-	// CORS middleware should add appropriate headers
-	if rec.Header().Get("Access-Control-Allow-Origin") == "" {
-		t.Error("expected CORS headers to be set")
+	for _, tc := range []struct{ origin, want string }{
+		{"https://first.example", "https://first.example"},
+		{"https://second.example", "https://second.example"},
+		{"https://other.example", ""},
+	} {
+		req := httptest.NewRequest(http.MethodOptions, "/health", nil)
+		req.Header.Set("Origin", tc.origin)
+		req.Header.Set("Access-Control-Request-Method", "GET")
+		rec := httptest.NewRecorder()
+		srv.router.ServeHTTP(rec, req)
+		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != tc.want {
+			t.Errorf("origin %q: got %q, want %q", tc.origin, got, tc.want)
+		}
 	}
 }
 
@@ -255,16 +257,16 @@ func TestServer_Timeouts(t *testing.T) {
 	defer stopFixture(t, srv)
 
 	// Verify timeout configurations
-	if srv.httpServer.ReadTimeout != readTimeout {
-		t.Errorf("expected ReadTimeout %v, got %v", readTimeout, srv.httpServer.ReadTimeout)
+	if srv.httpServer.ReadTimeout != 15*time.Second {
+		t.Errorf("expected ReadTimeout %v, got %v", 15*time.Second, srv.httpServer.ReadTimeout)
 	}
 
-	if srv.httpServer.WriteTimeout != writeTimeout {
-		t.Errorf("expected WriteTimeout %v, got %v", writeTimeout, srv.httpServer.WriteTimeout)
+	if srv.httpServer.WriteTimeout != 15*time.Second {
+		t.Errorf("expected WriteTimeout %v, got %v", 15*time.Second, srv.httpServer.WriteTimeout)
 	}
 
-	if srv.httpServer.IdleTimeout != idleTimeout {
-		t.Errorf("expected IdleTimeout %v, got %v", idleTimeout, srv.httpServer.IdleTimeout)
+	if srv.httpServer.IdleTimeout != 60*time.Second {
+		t.Errorf("expected IdleTimeout %v, got %v", 60*time.Second, srv.httpServer.IdleTimeout)
 	}
 }
 
