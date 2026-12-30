@@ -317,19 +317,42 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       timeout: DB_WRITE_PROPAGATION_TIMEOUT_MS,
     });
     expect(shortURL).toBe('https://sho.rt/' + shortCode);
-    const copy = page.locator('#url-row-' + shortCode).getByTitle('Copy short URL');
+  });
+
+  test('clipboard completion updates only the corresponding row and resets feedback', async ({ page }) => {
+    const origin = await login(page);
+    await createPair(page, origin);
+    await page.reload();
+    const buttons = page.getByTitle('Copy short URL');
+    await expect(buttons).toHaveCount(2);
+    const first = buttons.first();
+    const second = buttons.last();
     await page.evaluate(() => {
+      window.copies = [];
       Object.defineProperty(navigator, 'clipboard', {
-        value: { writeText: async value => { window.copiedURL = value; } },
+        value: { writeText: value => new Promise((resolve, reject) => {
+          window.copies.push({ value, resolve, reject });
+        }) },
       });
     });
-    await copy.click();
-    expect(await page.evaluate(() => window.copiedURL)).toBe(shortURL);
-    await page.evaluate(() => {
-      navigator.clipboard.writeText = async () => { throw new Error('denied'); };
-    });
-    await copy.click();
-    await expect(copy).toContainText('Copy failed');
+    await first.click();
+    await second.click();
+    const codes = await page.locator('tr[data-short-code]').evaluateAll(rows => rows.map(row => row.dataset.shortCode));
+    expect(await page.evaluate(() => window.copies.map(copy => copy.value)))
+      .toEqual(codes.map(code => 'https://sho.rt/' + code));
+    await page.evaluate(() => window.copies[1].resolve());
+    await expect(second).toHaveText('✓ Copied');
+    await expect(second).toHaveAttribute('aria-live', 'polite');
+    await expect(first).toHaveText('📋');
+    await page.evaluate(() => window.copies[0].resolve());
+    await expect(first).toHaveText('✓ Copied');
+    await expect(first).toHaveText('📋');
+    await expect(second).toHaveText('📋');
+
+    await first.click();
+    await page.evaluate(() => window.copies[2].reject(new Error('denied')));
+    await expect(first).toHaveText('Copy failed');
+    await expect(second).toHaveText('📋');
   });
 
   test('stale offsets and deletion of the last row return to a populated page', async ({ page }) => {

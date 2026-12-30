@@ -234,12 +234,18 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 
 		async function copyShortURL(button) {
 			clearTimeout(button.feedbackTimer);
+			button.textContent = '📋';
+			const request = Symbol();
+			button.copyRequest = request;
+			let feedback;
 			try {
 				await navigator.clipboard.writeText(button.dataset.url);
-				button.textContent = '✓';
+				feedback = '✓ Copied';
 			} catch {
-				button.textContent = 'Copy failed';
+				feedback = 'Copy failed';
 			}
+			if (button.copyRequest !== request) return;
+			button.textContent = feedback;
 			button.feedbackTimer = setTimeout(() => { button.textContent = '📋'; }, 2500);
 		}
 
