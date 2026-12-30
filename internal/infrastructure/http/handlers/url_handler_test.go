@@ -20,6 +20,10 @@ type mockCreateURLUseCase struct {
 	executeFunc func(ctx context.Context, req application.CreateURLRequest) (*application.CreateURLResponse, error)
 }
 
+func (*mockCreateURLUseCase) ShortURL(code string) string {
+	return "https://sho.rt/" + code
+}
+
 func (m *mockCreateURLUseCase) Execute(ctx context.Context, req application.CreateURLRequest) (*application.CreateURLResponse, error) {
 	if m.executeFunc != nil {
 		return m.executeFunc(ctx, req)
@@ -551,6 +555,57 @@ func TestParseQueryInt(t *testing.T) {
 
 			if result != tt.expected {
 				t.Errorf("expected %d, got %d", tt.expected, result)
+			}
+		})
+	}
+}
+
+type recordingURLRepository struct {
+	url.Repository
+	stored []*url.URL
+}
+
+func (r *recordingURLRepository) FindByShortCode(context.Context, string) (*url.URL, error) {
+	return nil, url.ErrURLNotFound
+}
+
+func (r *recordingURLRepository) Create(_ context.Context, u *url.URL) error {
+	r.stored = append(r.stored, u)
+	return nil
+}
+
+func TestCreateURLAuthority(t *testing.T) {
+	for _, tc := range []struct {
+		original string
+		status   int
+	}{
+		{"https://:8080/path", http.StatusBadRequest},
+		{"https://example.com:99999/", http.StatusBadRequest},
+		{"https://example.com:8080/", http.StatusCreated},
+		{"https://[::1]:443/", http.StatusCreated},
+		{"https://example.com/", http.StatusCreated},
+	} {
+		t.Run(tc.original, func(t *testing.T) {
+			repo := &recordingURLRepository{}
+			generator, err := url.NewGenerator(repo, url.DefaultGeneratorConfig())
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := NewURLHandler(application.NewCreateURLUseCase(generator, "https://mjr.wtf"), nil, nil)
+			req := httptest.NewRequest(http.MethodPost, "/api/urls", bytes.NewBufferString(`{"original_url":"`+tc.original+`"}`))
+			rec := httptest.NewRecorder()
+			h.Create(rec, req.WithContext(withUserID(req.Context(), "user")))
+			if rec.Code != tc.status {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body)
+			}
+			if tc.status == http.StatusBadRequest {
+				if len(repo.stored) != 0 {
+					t.Fatal("stored invalid URL")
+				}
+				return
+			}
+			if len(repo.stored) != 1 || repo.stored[0].OriginalURL != tc.original {
+				t.Fatalf("stored: %v", repo.stored)
 			}
 		})
 	}

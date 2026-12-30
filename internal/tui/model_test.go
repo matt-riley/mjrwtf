@@ -300,7 +300,7 @@ func TestModel_View_EmptyState_OffsetNonZeroNotMisleading(t *testing.T) {
 func TestModel_View_EmptyState_FilterNotMisleading(t *testing.T) {
 	m := newModel(tui_config.Config{BaseURL: "http://example", Token: "t"}, nil)
 	m.loading = false
-	m.filterQuery = "abc"
+	m.appliedQuery = "abc"
 	m.urls = nil
 	m.filtered = nil
 
@@ -329,7 +329,7 @@ func TestListURLsCmd(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	msg := requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: srv.URL, Token: "t"}, 20, 40)())
+	msg := requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: srv.URL, Token: "t"}, 20, 40, 0)())
 	if msg.err != nil {
 		t.Fatalf("expected nil err, got %v", msg.err)
 	}
@@ -343,7 +343,7 @@ func TestListURLsCmd(t *testing.T) {
 		t.Fatalf("expected created_at")
 	}
 
-	msg = requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: ""}, 20, 0)())
+	msg = requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: ""}, 20, 0, 0)())
 	if msg.err == nil {
 		t.Fatalf("expected err for empty baseURL")
 	}
@@ -575,5 +575,239 @@ func TestModel_Update_DeleteURLMsg_APIErrorDoesNotRefresh(t *testing.T) {
 	}
 	if mm.deleteConfirmShortCode != "" || mm.deleteConfirmOriginalURL != "" {
 		t.Fatalf("expected confirm fields cleared")
+	}
+}
+
+func TestEditorKeys(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.loading = false
+	m.urls = []tuiURL{{ShortCode: "abc"}}
+	m.filtered = m.urls
+	typeKeys := func(keys string) {
+		for _, key := range keys {
+			next, cmd := m.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+			m = requireModel(t, next)
+			if cmd != nil && m.mode != modeCreating {
+				t.Fatalf("unexpected command on %q", key)
+			}
+		}
+	}
+	typeKeys("/dynamic")
+	if m.mode != modeFiltering || m.filterQuery != "dynamic" || m.deleteLoading {
+		t.Fatalf("filter=%q mode=%v", m.filterQuery, m.mode)
+	}
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = requireModel(t, next)
+	typeKeys("chttps://example.com/?q=test")
+	if m.createInput.Value() != "https://example.com/?q=test" {
+		t.Fatal(m.createInput.Value())
+	}
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m = requireModel(t, next)
+	typeKeys("d")
+	if m.mode != modeDeleteConfirm || m.deleteLoading {
+		t.Fatal("expected confirmation")
+	}
+	next, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if !requireModel(t, next).deleteLoading || cmd == nil {
+		t.Fatal("expected confirmed delete")
+	}
+}
+
+func TestPendingMutation(t *testing.T) {
+	original := clipboardWriteAll
+	clipboardWriteAll = func(string) error { return nil }
+	t.Cleanup(func() { clipboardWriteAll = original })
+	for _, operation := range []string{"Create", "Delete"} {
+		for _, fail := range []bool{false, true} {
+			t.Run(operation, func(t *testing.T) {
+				started := make(chan struct{})
+				release := make(chan struct{})
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					close(started)
+					<-release
+					if fail {
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if operation == "Create" {
+						w.WriteHeader(http.StatusCreated)
+						_, _ = io.WriteString(w, `{"short_code":"abc","short_url":"https://example.com/abc"}`)
+					} else {
+						w.WriteHeader(http.StatusNoContent)
+					}
+				}))
+				defer srv.Close()
+				released := false
+				defer func() {
+					if !released {
+						close(release)
+					}
+				}()
+				m := newModel(tui_config.Config{BaseURL: srv.URL, Token: "t"}, nil)
+				m.loading = false
+				m.urls = []tuiURL{{ShortCode: "abc"}}
+				m.filtered = m.urls
+				update := func(msg tea.Msg) tea.Cmd {
+					next, cmd := m.Update(msg)
+					m = requireModel(t, next)
+					return cmd
+				}
+				if operation == "Create" {
+					update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+					m.createInput.SetValue("https://example.com")
+				} else {
+					update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+					update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+					if m.mode != modeBrowsing || m.status != "Delete cancelled" {
+						t.Fatal(m.status)
+					}
+					update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+				}
+				enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+				batch, ok := update(enter)().(tea.BatchMsg)
+				if !ok || len(batch) != 2 {
+					t.Fatal("expected mutation and spinner")
+				}
+				result := make(chan tea.Msg, 1)
+				go func() { result <- batch[1]() }()
+				select {
+				case <-started:
+				case msg := <-result:
+					t.Fatalf("request finished early: %v", msg)
+				}
+				for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEscape}, {Code: 'n', Text: "n"}, enter, {Code: 'y', Text: "y"}} {
+					if update(key) != nil || (!m.createLoading && !m.deleteLoading) || strings.Contains(m.status, "cancel") {
+						t.Fatalf("pending %s: %s", operation, m.status)
+					}
+				}
+				close(release)
+				released = true
+				update(<-result)
+				if m.mode != modeBrowsing || m.createLoading || m.deleteLoading || strings.Contains(m.status, "failed") != fail {
+					t.Fatal(m.status)
+				}
+			})
+		}
+	}
+}
+
+func TestListWhileEditing(t *testing.T) {
+	for _, key := range []rune{'c', '/'} {
+		m := newModel(tui_config.Config{}, nil)
+		m.urls = []tuiURL{{ShortCode: "abc"}, {ShortCode: "def"}}
+		m.filtered = m.urls
+		m.cursor = 1
+		next, _ := m.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+		m = requireModel(t, next)
+		next, _ = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+		m = requireModel(t, next)
+		next, _ = m.Update(listURLsMsg{urls: m.urls, total: 2})
+		got := requireModel(t, next)
+		if got.mode != m.mode || got.cursor != 1 || got.createInput.Value() != m.createInput.Value() || got.filterQuery != m.filterQuery || len(got.filtered) != 2 {
+			t.Fatalf("editor interrupted for %q", key)
+		}
+	}
+}
+
+func TestAnalyticsResponseOrder(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.loading = false
+	m.urls = []tuiURL{{ShortCode: "abc"}, {ShortCode: "def"}}
+	m.filtered = m.urls
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = requireModel(t, next)
+		return cmd
+	}
+	key := func(k rune) tea.Cmd { return update(tea.KeyPressMsg{Code: k, Text: string(k)}) }
+	response := func(cmd tea.Cmd) getAnalyticsMsg {
+		t.Helper()
+		batch, ok := cmd().(tea.BatchMsg)
+		if !ok || len(batch) != 2 {
+			t.Fatal("expected analytics request")
+		}
+		msg, ok := batch[1]().(getAnalyticsMsg)
+		if !ok {
+			t.Fatal("expected analytics response")
+		}
+		return msg
+	}
+	old := response(key('a'))
+	update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	key('j')
+	current := response(key('a'))
+	current.err = nil
+	current.resp = &client.GetAnalyticsResponse{}
+	update(current)
+	update(old)
+	if m.analytics != current.resp || m.status != "Analytics loaded" {
+		t.Fatal(m.status)
+	}
+	key('t')
+	m.analyticsStartInput.SetValue("2025-11-20T00:00:00Z")
+	m.analyticsEndInput.SetValue("2025-11-22T23:59:59Z")
+	m.analyticsRangeFocus = 1
+	latest := response(update(tea.KeyPressMsg{Code: tea.KeyEnter}))
+	update(current)
+	if !m.analyticsLoading || m.analytics != nil {
+		t.Fatal("stale range applied")
+	}
+	update(latest)
+	update(current)
+	if m.analyticsLoading || m.analytics != nil || !strings.Contains(m.status, "failed") {
+		t.Fatal(m.status)
+	}
+}
+
+func TestEditorPaste(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = requireModel(t, next)
+		return cmd
+	}
+	update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	update(tea.PasteMsg{Content: "https://example.com/?q=test"})
+	if m.createInput.Value() != "https://example.com/?q=test" {
+		t.Fatal(m.createInput.Value())
+	}
+	update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	m.mode = modeViewingAnalytics
+	update(tea.KeyPressMsg{Code: 't', Text: "t"})
+	update(tea.PasteMsg{Content: "2025-11-20T00:00:00Z"})
+	update(tea.KeyPressMsg{Code: tea.KeyTab})
+	update(tea.PasteMsg{Content: "2025-11-22T23:59:59Z"})
+	if m.analyticsStartInput.Value() != "2025-11-20T00:00:00Z" || m.analyticsEndInput.Value() != "2025-11-22T23:59:59Z" {
+		t.Fatal("incorrect time fields")
+	}
+}
+
+func TestEditorClipboard(t *testing.T) {
+	original := clipboardReadAll
+	clipboardReadAll = func() (string, error) { return "abc", nil }
+	t.Cleanup(func() { clipboardReadAll = original })
+	m := newModel(tui_config.Config{}, nil)
+	m.mode = modeViewingAnalytics
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = requireModel(t, next)
+		return cmd
+	}
+	update(tea.KeyPressMsg{Code: 't', Text: "t"})
+	paste := tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl}
+	cmd := update(paste)
+	if cmd == nil {
+		t.Fatal("missing clipboard command")
+	}
+	update(cmd())
+	if m.analyticsStartInput.Value() != "abc" || m.analyticsEndInput.Value() != "" {
+		t.Fatal("clipboard applied incorrectly")
+	}
+	cmd = update(paste)
+	update(tea.KeyPressMsg{Code: tea.KeyTab})
+	update(cmd())
+	if m.analyticsStartInput.Value() != "abc" || m.analyticsEndInput.Value() != "" {
+		t.Fatal("late clipboard result changed a field")
 	}
 }

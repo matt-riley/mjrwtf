@@ -10,10 +10,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
+	"github.com/matt-riley/mjrwtf/internal/adapters/geolocation"
 	"github.com/matt-riley/mjrwtf/internal/adapters/notification"
 	"github.com/matt-riley/mjrwtf/internal/adapters/repository"
 	"github.com/matt-riley/mjrwtf/internal/application"
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
+	geo "github.com/matt-riley/mjrwtf/internal/domain/geolocation"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/config"
@@ -46,6 +48,7 @@ type Server struct {
 	db               *sql.DB
 	logger           zerolog.Logger
 	metrics          *metrics.Metrics
+	geoIP            geo.LookupService
 	sessionStore     *session.Store
 	rateLimiters     []*middleware.RateLimiterMiddleware
 	redirectUseCase  *application.RedirectURLUseCase
@@ -95,12 +98,13 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 	}
 
 	// Middleware stack (order matters)
-	r.Use(middleware.RecoveryWithNotifier(logger, discordNotifier)) // Recover from panics first, with Discord notifications
-	r.Use(middleware.RequestID)                                     // Generate/propagate request ID
-	r.Use(middleware.SecurityHeaders(cfg.EnableHSTS))               // Set security headers
-	r.Use(middleware.InjectLogger(logger))                          // Inject logger with request context
-	r.Use(middleware.Logger)                                        // Log all requests
-	r.Use(middleware.PrometheusMetrics(m))                          // Record Prometheus metrics
+	r.Use(middleware.RequestID)
+	r.Use(middleware.SecurityHeaders(cfg.EnableHSTS))
+	r.Use(middleware.InjectLogger(logger))
+	r.Use(middleware.Logger)
+	r.Use(middleware.PrometheusMetrics(m))
+	// Recover inside instrumentation so it sees the final status and request ID.
+	r.Use(middleware.RecoveryWithNotifier(logger, discordNotifier))
 
 	// Initialize session store (24 hour session TTL)
 	sessionStore := session.NewStore(24 * time.Hour)
@@ -164,9 +168,11 @@ func New(cfg *config.Config, db *sql.DB, logger zerolog.Logger, opts ...ServerOp
 
 	// Setup routes
 	if err := server.setupRoutes(); err != nil {
+		if shutdownErr := server.Shutdown(context.Background()); shutdownErr != nil {
+			logger.Error().Err(shutdownErr).Msg("cleanup after server setup failed")
+		}
 		return nil, err
 	}
-
 	return server, nil
 }
 
@@ -175,7 +181,6 @@ func (s *Server) setupRoutes() error {
 	redirectRateLimiter, apiRateLimiter := s.setupRateLimiters()
 
 	s.setupHealthRoutes()
-	s.setupMetricsRoutes()
 
 	h, err := s.buildHandlers()
 	if err != nil {
@@ -231,18 +236,33 @@ func (s *Server) setupHealthRoutes() {
 	s.router.Get("/ready", s.readyCheckHandler)
 }
 
-func (s *Server) setupMetricsRoutes() {
+func (s *Server) setupMetricsRoutes(urls url.Repository) {
+	// Read persisted state so concurrent deletes and other server instances cannot skew the gauge.
+	refreshActiveURLs := func(ctx context.Context) {
+		count, err := urls.Count(ctx, "")
+		if err != nil {
+			s.logger.Warn().Err(err).Msg("failed to count active URLs")
+			return
+		}
+		s.metrics.SetActiveURLs(float64(count))
+	}
+	refreshActiveURLs(context.Background())
+	metricsHandler := s.metrics.Handler()
+	scrape := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		refreshActiveURLs(r.Context())
+		metricsHandler.ServeHTTP(w, r)
+	})
 	// Prometheus metrics endpoint
 	// Note: Authentication can be enabled via METRICS_AUTH_ENABLED environment variable.
 	// In production, either enable authentication or restrict access via network policies/reverse proxy.
 	// The endpoint exposes operational metrics (request rates, error rates, etc.)
 	// which may be sensitive. Apply authentication if exposed to the public internet.
 	if s.config.MetricsAuthEnabled {
-		s.router.With(middleware.Auth(s.config.ActiveAuthTokens())).Handle("/metrics", s.metrics.Handler())
+		s.router.With(middleware.Auth(s.config.ActiveAuthTokens())).Handle("/metrics", scrape)
 		return
 	}
 
-	s.router.Handle("/metrics", s.metrics.Handler())
+	s.router.Handle("/metrics", scrape)
 }
 
 func (s *Server) buildHandlers() (*routeHandlers, error) {
@@ -261,11 +281,21 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	// Wrap repositories with timeout middleware to ensure all database operations have bounded execution time
 	urlRepo = repository.NewURLRepositoryWithTimeout(urlRepo, dbTimeout)
 	clickRepo = repository.NewClickRepositoryWithTimeout(clickRepo, dbTimeout)
+	urlStatusRepo = repository.NewURLStatusRepositoryWithTimeout(urlStatusRepo, dbTimeout)
+
+	s.setupMetricsRoutes(urlRepo)
 
 	// Initialize URL generator
 	generator, err := url.NewGenerator(urlRepo, url.DefaultGeneratorConfig())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create URL generator: %w", err)
+	}
+
+	if s.config.GeoIPEnabled {
+		s.geoIP, err = geolocation.NewGeoIP2Service(s.config.GeoIPDatabase)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open GeoIP database: %w", err)
+		}
 	}
 
 	// Initialize use cases
@@ -295,7 +325,7 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	// Initialize handlers
 	urlHandler := handlers.NewURLHandler(createUseCase, listUseCase, deleteUseCase)
 	analyticsHandler := handlers.NewAnalyticsHandler(getAnalyticsUseCase)
-	redirectHandler := handlers.NewRedirectHandler(s.redirectUseCase)
+	redirectHandler := handlers.NewRedirectHandler(s.redirectUseCase).WithGeolocation(s.geoIP)
 	pageHandler := handlers.NewPageHandler(createUseCase, listUseCase, s.config.ActiveAuthTokens(), s.sessionStore, s.config.SecureCookies)
 
 	return &routeHandlers{
@@ -407,6 +437,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.bgCancel()
 	}
 	httpErr := s.httpServer.Shutdown(ctx)
+	if s.geoIP != nil {
+		if err := s.geoIP.Close(); err != nil {
+			s.logger.Error().Err(err).Msg("failed to close GeoIP database")
+		}
+	}
 	var checkerDone chan struct{}
 	if s.urlStatusChecker != nil {
 		checkerDone = make(chan struct{})

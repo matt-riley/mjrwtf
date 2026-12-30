@@ -98,6 +98,12 @@ INSERT INTO clicks (url_id, clicked_at, referrer, referrer_domain, country, user
 VALUES (?, ?, ?, ?, ?, ?)
 RETURNING id, url_id, clicked_at, referrer, referrer_domain, country, user_agent;
 
+-- name: GetTotalClickCounts :many
+SELECT url_id, COUNT(*) AS count
+FROM clicks
+WHERE url_id IN (sqlc.slice('url_ids'))
+GROUP BY url_id;
+
 -- name: GetTotalClickCount :one
 SELECT COUNT(*) as count
 FROM clicks
@@ -133,15 +139,15 @@ ORDER BY date DESC;
 SELECT COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?;
+  AND clicked_at_utc >= sqlc.arg(start_time)
+  AND clicked_at_utc <= sqlc.arg(end_time);
 
 -- name: GetClicksByCountryInTimeRange :many
 SELECT country, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= sqlc.arg(start_time)
+  AND clicked_at_utc <= sqlc.arg(end_time)
   AND country IS NOT NULL
   AND country != ''
 GROUP BY country
@@ -151,8 +157,8 @@ ORDER BY count DESC;
 SELECT referrer, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= sqlc.arg(start_time)
+  AND clicked_at_utc <= sqlc.arg(end_time)
   AND referrer IS NOT NULL
   AND referrer != ''
 GROUP BY referrer

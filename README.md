@@ -30,6 +30,9 @@ cd mjrwtf
 cp .env.example .env
 # Edit .env and set AUTH_TOKENS (preferred) or AUTH_TOKEN (legacy)
 
+# For remote access set BASE_URL=https://sho.rt to your public origin.
+# Otherwise Compose uses http://localhost on HOST_PORT (default 8080).
+
 # 2. Create a persistent data directory (SQLite database will live here)
 mkdir -p data
 
@@ -41,6 +44,21 @@ curl http://localhost:8080/health
 ```
 
 Visit `http://localhost:8080` to access the web dashboard.
+
+### Checking existing SQLite databases
+
+The server enforces foreign keys on each connection. This protects future deletions.
+To check an existing database without modifying it, substitute its path below.
+
+```sh
+sqlite3 -readonly ./data/mjrwtf.db 'PRAGMA foreign_key_check;'
+```
+
+An empty result indicates no foreign key violations. Each reported row identifies
+the child table, row ID, parent table and constraint index. Before repairing
+violations, stop writers and back up the database. Review the affected clicks
+and URL statuses, restore verified missing parents from backup or remove confirmed
+orphans in a transaction, then repeat the check.
 
 ## 📚 Documentation
 
@@ -54,6 +72,12 @@ For detailed documentation, visit **[docs.mjr.wtf](https://docs.mjr.wtf)**:
 - **[Testing](https://docs.mjr.wtf/operations/integration-testing/)** - Running unit and integration tests
 - **[Docker Guide](https://docs.mjr.wtf/operations/docker/)** - Container deployment and production setup
 - **[Local Development](https://docs.mjr.wtf/getting-started/local-development/)** - Code generation, building, and contributing
+
+### Analytics time ranges
+
+Migration 00004 builds an index over UTC instants calculated from existing click
+timestamps. It preserves the original rows and fractional seconds. The server
+stores new clicks in UTC and converts both inclusive range bounds to UTC.
 
 ## 📦 Releases
 

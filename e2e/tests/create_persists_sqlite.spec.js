@@ -130,22 +130,26 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       DATABASE_URL: dbPath,
       AUTH_TOKENS: ctx.authToken,
       SERVER_PORT: String(ctx.hostPort),
-      BASE_URL: baseURL,
+      BASE_URL: 'https://sho.rt/',
     };
 
     // Ensure schema exists.
     const migrateBin = path.join(repoRoot, 'bin', 'migrate');
+    const migrateArgs = ['-url', dbPath, 'up'];
     if (fs.existsSync(migrateBin)) {
-      execFileSyncQuiet(migrateBin, ['-url', dbPath, 'up'], { cwd: repoRoot, env });
+      execFileSyncQuiet(migrateBin, migrateArgs, { cwd: repoRoot, env });
     } else {
-      execFileSyncQuiet('go', ['run', './cmd/migrate', '--', '-url', dbPath, 'up'], { cwd: repoRoot, env });
+      execFileSyncQuiet('go', ['run', './cmd/migrate', ...migrateArgs], { cwd: repoRoot, env });
     }
 
     // Start server.
-    const serverBin = path.join(repoRoot, 'bin', 'server');
-    ctx.serverProc = fs.existsSync(serverBin)
-      ? childProcess.spawn(serverBin, [], { cwd: repoRoot, env })
-      : childProcess.spawn('go', ['run', './cmd/server'], { cwd: repoRoot, env });
+    // Spawn the binary itself so teardown signals reach the server, even on a clean checkout.
+    let serverBin = path.join(repoRoot, 'bin', 'server');
+    if (!fs.existsSync(serverBin)) {
+      serverBin = path.join(tmpDir, 'server');
+      execFileSyncQuiet('go', ['build', '-o', serverBin, './cmd/server'], { cwd: repoRoot, env });
+    }
+    ctx.serverProc = childProcess.spawn(serverBin, [], { cwd: repoRoot, env });
 
     ctx.serverProc.stdout.on('data', (d) => (ctx.serverLogs += d.toString()));
     ctx.serverProc.stderr.on('data', (d) => (ctx.serverLogs += d.toString()));
@@ -283,5 +287,61 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     await expect(tableBody).toContainText(originalURL, {
       timeout: DB_WRITE_PROPAGATION_TIMEOUT_MS,
     });
+    expect(shortURL).toBe('https://sho.rt/' + shortCode);
+    const copy = page.locator('#url-row-' + shortCode).getByTitle('Copy short URL');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async value => { window.copiedURL = value; } },
+      });
+    });
+    await copy.click();
+    expect(await page.evaluate(() => window.copiedURL)).toBe(shortURL);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+    });
+    await copy.click();
+    await expect(copy).toContainText('Copy failed');
+  });
+
+  test('dashboard deletes only the confirmed link and handles errors', async ({ page }) => {
+    const origin = `http://127.0.0.1:${ctx.hostPort}`;
+    await page.goto(origin + '/login');
+    await page.fill('#auth_token', ctx.authToken);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(origin + '/dashboard');
+    const codes = [];
+    for (const name of ['keep', 'remove']) {
+      const response = await page.request.post(origin + '/api/urls', {
+        data: { original_url: 'https://example.com/' + name },
+      });
+      expect(response.status()).toBe(201);
+      codes.push((await response.json()).short_code);
+    }
+    await page.reload();
+    const row = code => page.locator('#url-row-' + code);
+    const dialog = page.locator('#delete-modal');
+    const confirm = dialog.getByRole('button', { name: 'Delete' });
+    const requests = [];
+    page.on('request', request => {
+      if (request.method() === 'DELETE') requests.push(request.url());
+    });
+    await row(codes[0]).getByText('Delete').click();
+    await dialog.getByText('Cancel').click();
+    await expect(dialog).toHaveClass(/hidden/);
+    expect(requests).toEqual([]);
+
+    const target = origin + '/api/urls/' + codes[1];
+    await row(codes[1]).getByText('Delete').click();
+    await page.route(target, route => route.fulfill({ status: 500 }), { times: 1 });
+    await confirm.click();
+    await expect(dialog.getByRole('alert')).toContainText('Could not delete', { timeout: 5000 });
+    await expect(row(codes[1])).toBeVisible();
+    await Promise.all([page.waitForEvent('load'), confirm.click()]);
+    expect(requests).toEqual([target, target]);
+    await expect(dialog).toHaveClass(/hidden/);
+    await expect(row(codes[1])).toHaveCount(0);
+    await expect(row(codes[0])).toBeVisible();
+    await expect(page.getByText('Total URLs').locator('..').locator('p').last())
+      .toHaveText(String(await page.locator('tr[data-short-code]').count()));
   });
 });

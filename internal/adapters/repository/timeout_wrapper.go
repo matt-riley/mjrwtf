@@ -6,6 +6,7 @@ import (
 
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
+	"github.com/matt-riley/mjrwtf/internal/domain/urlstatus"
 )
 
 // URLRepositoryWithTimeout wraps a URL repository and applies timeouts to all operations
@@ -106,9 +107,45 @@ func (r *ClickRepositoryWithTimeout) GetTotalClickCount(ctx context.Context, url
 	return r.wrapped.GetTotalClickCount(ctx, urlID)
 }
 
+// GetTotalClickCounts applies one timeout to the whole page.
+func (r *ClickRepositoryWithTimeout) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return r.wrapped.GetTotalClickCounts(ctx, urlIDs)
+}
+
 // GetClicksByCountry returns click counts grouped by country for a URL with a timeout
 func (r *ClickRepositoryWithTimeout) GetClicksByCountry(ctx context.Context, urlID int64) (map[string]int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	return r.wrapped.GetClicksByCountry(ctx, urlID)
+}
+
+// URLStatusRepositoryWithTimeout bounds each status operation independently.
+type URLStatusRepositoryWithTimeout struct {
+	wrapped urlstatus.Repository
+	timeout time.Duration
+}
+
+// NewURLStatusRepositoryWithTimeout wraps the repository used by redirects and the checker.
+func NewURLStatusRepositoryWithTimeout(repo urlstatus.Repository, timeout time.Duration) *URLStatusRepositoryWithTimeout {
+	return &URLStatusRepositoryWithTimeout{wrapped: repo, timeout: timeout}
+}
+
+func (r *URLStatusRepositoryWithTimeout) GetByURLID(ctx context.Context, urlID int64) (*urlstatus.URLStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return r.wrapped.GetByURLID(ctx, urlID)
+}
+
+func (r *URLStatusRepositoryWithTimeout) Upsert(ctx context.Context, status *urlstatus.URLStatus) error {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return r.wrapped.Upsert(ctx, status)
+}
+
+func (r *URLStatusRepositoryWithTimeout) ListDueForStatusCheck(ctx context.Context, aliveCutoff, goneCutoff time.Time, limit int) ([]*urlstatus.DueURL, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return r.wrapped.ListDueForStatusCheck(ctx, aliveCutoff, goneCutoff, limit)
 }

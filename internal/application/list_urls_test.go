@@ -52,6 +52,10 @@ type mockListClickRepository struct {
 	getTotalClickCountFunc func(ctx context.Context, urlID int64) (int64, error)
 }
 
+func (m *mockListClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	return nil, nil
+}
+
 func (m *mockListClickRepository) GetTotalClickCount(ctx context.Context, urlID int64) (int64, error) {
 	if m.getTotalClickCountFunc != nil {
 		return m.getTotalClickCountFunc(ctx, urlID)

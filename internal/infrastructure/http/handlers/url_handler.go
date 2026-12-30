@@ -11,6 +11,7 @@ import (
 
 // CreateURLUseCase defines the interface for creating URLs
 type CreateURLUseCase interface {
+	ShortURL(code string) string
 	Execute(ctx context.Context, req application.CreateURLRequest) (*application.CreateURLResponse, error)
 }
 

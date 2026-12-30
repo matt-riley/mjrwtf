@@ -27,7 +27,7 @@ func NewSQLiteClickRepository(db *sql.DB) *SQLiteClickRepository {
 func (r *SQLiteClickRepository) Record(ctx context.Context, c *click.Click) error {
 	result, err := r.queries.RecordClick(ctx, sqliterepo.RecordClickParams{
 		UrlID:          c.URLID,
-		ClickedAt:      c.ClickedAt,
+		ClickedAt:      c.ClickedAt.UTC(),
 		Referrer:       stringToStringPtr(c.Referrer),
 		ReferrerDomain: stringToStringPtr(c.ReferrerDomain),
 		Country:        stringToStringPtr(c.Country),
@@ -44,14 +44,22 @@ func (r *SQLiteClickRepository) Record(ctx context.Context, c *click.Click) erro
 
 // GetStatsByURL retrieves aggregate statistics for a specific URL
 func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) (*click.Stats, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, mapClickSQLError(err)
+	}
+	// End the read snapshot on all paths, including cancellation.
+	defer func() { _ = tx.Rollback() }()
+	queries := r.queries.WithTx(tx)
+
 	// Get total count
-	totalCount, err := r.queries.GetTotalClickCount(ctx, urlID)
+	totalCount, err := queries.GetTotalClickCount(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
 
 	// Get clicks by country
-	countryRows, err := r.queries.GetClicksByCountry(ctx, urlID)
+	countryRows, err := queries.GetClicksByCountry(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
@@ -64,7 +72,7 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 	}
 
 	// Get clicks by referrer
-	referrerRows, err := r.queries.GetClicksByReferrer(ctx, urlID)
+	referrerRows, err := queries.GetClicksByReferrer(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
@@ -77,7 +85,7 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 	}
 
 	// Get clicks by date
-	dateRows, err := r.queries.GetClicksByDate(ctx, urlID)
+	dateRows, err := queries.GetClicksByDate(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
@@ -100,21 +108,31 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 
 // GetStatsByURLAndTimeRange retrieves statistics for a URL within a time range
 func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, urlID int64, startTime, endTime time.Time) (*click.TimeRangeStats, error) {
-	// Get total count in time range
-	totalCount, err := r.queries.GetTotalClickCountInTimeRange(ctx, sqliterepo.GetTotalClickCountInTimeRangeParams{
-		UrlID:       urlID,
-		ClickedAt:   startTime,
-		ClickedAt_2: endTime,
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, mapClickSQLError(err)
+	}
+	// End the read snapshot on all paths, including cancellation.
+	defer func() { _ = tx.Rollback() }()
+	queries := r.queries.WithTx(tx)
+
+	const timestamp = "2006-01-02 15:04:05.999999999"
+	start := startTime.UTC().Format(timestamp)
+	end := endTime.UTC().Format(timestamp)
+	totalCount, err := queries.GetTotalClickCountInTimeRange(ctx, sqliterepo.GetTotalClickCountInTimeRangeParams{
+		UrlID:     urlID,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
 
 	// Get clicks by country in time range
-	countryRows, err := r.queries.GetClicksByCountryInTimeRange(ctx, sqliterepo.GetClicksByCountryInTimeRangeParams{
-		UrlID:       urlID,
-		ClickedAt:   startTime,
-		ClickedAt_2: endTime,
+	countryRows, err := queries.GetClicksByCountryInTimeRange(ctx, sqliterepo.GetClicksByCountryInTimeRangeParams{
+		UrlID:     urlID,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 	if err != nil {
 		return nil, mapClickSQLError(err)
@@ -128,10 +146,10 @@ func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, u
 	}
 
 	// Get clicks by referrer in time range
-	referrerRows, err := r.queries.GetClicksByReferrerInTimeRange(ctx, sqliterepo.GetClicksByReferrerInTimeRangeParams{
-		UrlID:       urlID,
-		ClickedAt:   startTime,
-		ClickedAt_2: endTime,
+	referrerRows, err := queries.GetClicksByReferrerInTimeRange(ctx, sqliterepo.GetClicksByReferrerInTimeRangeParams{
+		UrlID:     urlID,
+		StartTime: &start,
+		EndTime:   &end,
 	})
 	if err != nil {
 		return nil, mapClickSQLError(err)
@@ -162,6 +180,19 @@ func (r *SQLiteClickRepository) GetTotalClickCount(ctx context.Context, urlID in
 	}
 
 	return count, nil
+}
+
+// GetTotalClickCounts fetches all nonzero counts for a page in one query.
+func (r *SQLiteClickRepository) GetTotalClickCounts(ctx context.Context, urlIDs []int64) (map[int64]int64, error) {
+	rows, err := r.queries.GetTotalClickCounts(ctx, urlIDs)
+	if err != nil {
+		return nil, mapClickSQLError(err)
+	}
+	counts := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		counts[row.UrlID] = row.Count
+	}
+	return counts, nil
 }
 
 // GetClicksByCountry returns click counts grouped by country for a URL

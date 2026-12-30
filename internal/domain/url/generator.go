@@ -23,10 +23,13 @@ type Generator struct {
 	codeLength int
 	maxRetries int
 	repository Repository
+	candidate  func() (string, error)
 }
 
 // GeneratorConfig holds configuration for the Generator
 type GeneratorConfig struct {
+	// Candidate optionally supplies the next short code. Defaults to random base62.
+	Candidate func() (string, error)
 	// CodeLength is the length of generated short codes (default: 6)
 	CodeLength int
 	// MaxRetries is the maximum number of retry attempts for collision resolution (default: 3)
@@ -55,6 +58,7 @@ func NewGenerator(repo Repository, config GeneratorConfig) (*Generator, error) {
 		codeLength: config.CodeLength,
 		maxRetries: config.MaxRetries,
 		repository: repo,
+		candidate:  config.Candidate,
 	}, nil
 }
 
@@ -75,54 +79,72 @@ func (g *Generator) GenerateShortCode() (string, error) {
 	return string(code), nil
 }
 
-// GenerateUniqueShortCode generates a unique short code with collision detection
-func (g *Generator) GenerateUniqueShortCode(ctx context.Context) (string, error) {
-	for attempt := 0; attempt < g.maxRetries; attempt++ {
-		code, err := g.GenerateShortCode()
-		if err != nil {
-			return "", err
-		}
-
-		// Check for collision by attempting to find existing URL with this code
-		_, err = g.repository.FindByShortCode(ctx, code)
-		if errors.Is(err, ErrURLNotFound) {
-			// No collision, code is unique
-			return code, nil
-		}
-		if err != nil {
-			// Some other error occurred
-			return "", err
-		}
-
-		// Collision detected, retry
+// reservedShortCode mirrors the top-level routes in the HTTP server.
+func reservedShortCode(code string) bool {
+	switch code {
+	case "health", "ready", "metrics", "create", "login", "logout", "dashboard", "api":
+		return true
+	default:
+		return false
 	}
+}
 
+// allocate shares one attempt budget across reserved names, existing codes and insert conflicts.
+func (g *Generator) allocate(ctx context.Context, insert func(string) error) (string, error) {
+	generate := g.candidate
+	if generate == nil {
+		generate = g.GenerateShortCode
+	}
+	for attempt := 0; attempt < g.maxRetries; attempt++ {
+		code, err := generate()
+		if err != nil {
+			return "", err
+		}
+		if reservedShortCode(code) {
+			continue
+		}
+		_, err = g.repository.FindByShortCode(ctx, code)
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, ErrURLNotFound) {
+			return "", err
+		}
+		if insert != nil {
+			err = insert(code)
+			if errors.Is(err, ErrDuplicateShortCode) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+		}
+		return code, nil
+	}
 	return "", ErrMaxRetriesExceeded
 }
 
-// ShortenURL creates a shortened URL with a unique short code
+// GenerateUniqueShortCode generates a unique short code with collision detection.
+func (g *Generator) GenerateUniqueShortCode(ctx context.Context) (string, error) {
+	return g.allocate(ctx, nil)
+}
+
+// ShortenURL creates a shortened URL with a unique short code.
 func (g *Generator) ShortenURL(ctx context.Context, originalURL, createdBy string) (*URL, error) {
-	// Validate URL before generating short code
 	if err := ValidateOriginalURL(originalURL); err != nil {
 		return nil, err
 	}
-
-	// Generate unique short code
-	shortCode, err := g.GenerateUniqueShortCode(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	// Create URL entity
-	url, err := NewURL(shortCode, originalURL, createdBy)
-	if err != nil {
-		return nil, err
-	}
-
-	// Persist to repository
-	if err := g.repository.Create(ctx, url); err != nil {
-		return nil, err
-	}
-
-	return url, nil
+	var stored *URL
+	_, err := g.allocate(ctx, func(code string) error {
+		u, err := NewURL(code, originalURL, createdBy)
+		if err != nil {
+			return err
+		}
+		if err := g.repository.Create(ctx, u); err != nil {
+			return err
+		}
+		stored = u
+		return nil
+	})
+	return stored, err
 }

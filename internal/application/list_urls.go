@@ -74,23 +74,27 @@ func (uc *ListURLsUseCase) Execute(ctx context.Context, req ListURLsRequest) (*L
 		return nil, err
 	}
 
-	// Convert domain URLs to response format and fetch click counts
+	ids := make([]int64, len(urls))
+	for i, u := range urls {
+		ids[i] = u.ID
+	}
+	var counts map[int64]int64
+	if len(ids) > 0 {
+		counts, err = uc.clickRepo.GetTotalClickCounts(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	urlResponses := make([]URLResponse, len(urls))
 	for i, u := range urls {
-		// Fetch click count for this URL
-		clickCount, countErr := uc.clickRepo.GetTotalClickCount(ctx, u.ID)
-		if countErr != nil {
-			// Default to 0 if we can't get the count
-			clickCount = 0
-		}
-
 		urlResponses[i] = URLResponse{
 			ID:          u.ID,
 			ShortCode:   u.ShortCode,
 			OriginalURL: u.OriginalURL,
 			CreatedAt:   u.CreatedAt,
 			CreatedBy:   u.CreatedBy,
-			ClickCount:  clickCount,
+			ClickCount:  counts[u.ID],
 		}
 	}
 

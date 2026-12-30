@@ -21,3 +21,13 @@ jobs:
     with:
       config-file: .release-please-config.json
       manifest-file: release-please-manifest.json
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/goreleaser.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

@@ -16,6 +16,7 @@ type Click struct {
 	Country        *string   `json:"country"`
 	UserAgent      *string   `json:"user_agent"`
 	ReferrerDomain *string   `json:"referrer_domain"`
+	ClickedAtUtc   *string   `json:"clicked_at_utc"`
 }
 
 type Url struct {

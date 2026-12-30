@@ -7,6 +7,7 @@ package sqliterepo
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -141,8 +142,8 @@ const getClicksByCountryInTimeRange = `-- name: GetClicksByCountryInTimeRange :m
 SELECT country, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= ?2
+  AND clicked_at_utc <= ?3
   AND country IS NOT NULL
   AND country != ''
 GROUP BY country
@@ -150,9 +151,9 @@ ORDER BY count DESC
 `
 
 type GetClicksByCountryInTimeRangeParams struct {
-	UrlID       int64     `json:"url_id"`
-	ClickedAt   time.Time `json:"clicked_at"`
-	ClickedAt_2 time.Time `json:"clicked_at_2"`
+	UrlID     int64   `json:"url_id"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 type GetClicksByCountryInTimeRangeRow struct {
@@ -161,7 +162,7 @@ type GetClicksByCountryInTimeRangeRow struct {
 }
 
 func (q *Queries) GetClicksByCountryInTimeRange(ctx context.Context, arg GetClicksByCountryInTimeRangeParams) ([]GetClicksByCountryInTimeRangeRow, error) {
-	rows, err := q.query(ctx, q.getClicksByCountryInTimeRangeStmt, getClicksByCountryInTimeRange, arg.UrlID, arg.ClickedAt, arg.ClickedAt_2)
+	rows, err := q.query(ctx, q.getClicksByCountryInTimeRangeStmt, getClicksByCountryInTimeRange, arg.UrlID, arg.StartTime, arg.EndTime)
 	if err != nil {
 		return nil, err
 	}
@@ -262,8 +263,8 @@ const getClicksByReferrerInTimeRange = `-- name: GetClicksByReferrerInTimeRange 
 SELECT referrer, COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= ?2
+  AND clicked_at_utc <= ?3
   AND referrer IS NOT NULL
   AND referrer != ''
 GROUP BY referrer
@@ -272,9 +273,9 @@ LIMIT 10
 `
 
 type GetClicksByReferrerInTimeRangeParams struct {
-	UrlID       int64     `json:"url_id"`
-	ClickedAt   time.Time `json:"clicked_at"`
-	ClickedAt_2 time.Time `json:"clicked_at_2"`
+	UrlID     int64   `json:"url_id"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 type GetClicksByReferrerInTimeRangeRow struct {
@@ -283,7 +284,7 @@ type GetClicksByReferrerInTimeRangeRow struct {
 }
 
 func (q *Queries) GetClicksByReferrerInTimeRange(ctx context.Context, arg GetClicksByReferrerInTimeRangeParams) ([]GetClicksByReferrerInTimeRangeRow, error) {
-	rows, err := q.query(ctx, q.getClicksByReferrerInTimeRangeStmt, getClicksByReferrerInTimeRange, arg.UrlID, arg.ClickedAt, arg.ClickedAt_2)
+	rows, err := q.query(ctx, q.getClicksByReferrerInTimeRangeStmt, getClicksByReferrerInTimeRange, arg.UrlID, arg.StartTime, arg.EndTime)
 	if err != nil {
 		return nil, err
 	}
@@ -322,21 +323,66 @@ const getTotalClickCountInTimeRange = `-- name: GetTotalClickCountInTimeRange :o
 SELECT COUNT(*) as count
 FROM clicks
 WHERE url_id = ?
-  AND clicked_at >= ?
-  AND clicked_at <= ?
+  AND clicked_at_utc >= ?2
+  AND clicked_at_utc <= ?3
 `
 
 type GetTotalClickCountInTimeRangeParams struct {
-	UrlID       int64     `json:"url_id"`
-	ClickedAt   time.Time `json:"clicked_at"`
-	ClickedAt_2 time.Time `json:"clicked_at_2"`
+	UrlID     int64   `json:"url_id"`
+	StartTime *string `json:"start_time"`
+	EndTime   *string `json:"end_time"`
 }
 
 func (q *Queries) GetTotalClickCountInTimeRange(ctx context.Context, arg GetTotalClickCountInTimeRangeParams) (int64, error) {
-	row := q.queryRow(ctx, q.getTotalClickCountInTimeRangeStmt, getTotalClickCountInTimeRange, arg.UrlID, arg.ClickedAt, arg.ClickedAt_2)
+	row := q.queryRow(ctx, q.getTotalClickCountInTimeRangeStmt, getTotalClickCountInTimeRange, arg.UrlID, arg.StartTime, arg.EndTime)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const getTotalClickCounts = `-- name: GetTotalClickCounts :many
+SELECT url_id, COUNT(*) AS count
+FROM clicks
+WHERE url_id IN (/*SLICE:url_ids*/?)
+GROUP BY url_id
+`
+
+type GetTotalClickCountsRow struct {
+	UrlID int64 `json:"url_id"`
+	Count int64 `json:"count"`
+}
+
+func (q *Queries) GetTotalClickCounts(ctx context.Context, urlIds []int64) ([]GetTotalClickCountsRow, error) {
+	query := getTotalClickCounts
+	var queryParams []interface{}
+	if len(urlIds) > 0 {
+		for _, v := range urlIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:url_ids*/?", strings.Repeat(",?", len(urlIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:url_ids*/?", "NULL", 1)
+	}
+	rows, err := q.query(ctx, nil, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetTotalClickCountsRow{}
+	for rows.Next() {
+		var i GetTotalClickCountsRow
+		if err := rows.Scan(&i.UrlID, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getURLStatusByURLID = `-- name: GetURLStatusByURLID :one

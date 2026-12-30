@@ -8,9 +8,14 @@ This guide explains how to build and run the mjr.wtf URL shortener using Docker.
 
 ## Quick Start with Pre-built Images
 
-The easiest way to get started is using the pre-built multi-arch images from GitHub Container Registry:
+Copy `.env.example` to `.env` and set `AUTH_TOKENS` to a private value.
+Create a dedicated directory for SQLite. On Linux the container runs as UID and GID 1000.
+If your account uses a different UID, grant that user write access to this new directory
+with `sudo chown 1000:1000 ./data` before starting the container.
 
 ```bash
+mkdir -p ./data
+
 # Pull the latest version
 docker pull ghcr.io/matt-riley/mjrwtf:latest
 
@@ -19,8 +24,15 @@ docker run -d \
   --name mjrwtf \
   -p 8080:8080 \
   --env-file .env \
+  --mount type=bind,src="$PWD/data",dst=/app/data \
+  -e DATABASE_URL=/app/data/database.db \
   ghcr.io/matt-riley/mjrwtf:latest
 ```
+
+The explicit database path overrides the local default in `.env`.
+Restarting a container retains its writable layer. Removing the container discards that layer.
+To keep links across replacement, run the same command from the same directory so the new
+container mounts the existing `data` directory. Back up that directory before upgrades.
 
 Available image tags:
 - `latest` - Latest published release
@@ -48,6 +60,8 @@ Production-ready images are automatically built and published to GitHub Containe
 ```bash
 # Pull a specific version
 docker pull ghcr.io/matt-riley/mjrwtf:1.0.0
+
+mkdir -p ./data
 
 # Pull the latest version
 docker pull ghcr.io/matt-riley/mjrwtf:latest
@@ -96,6 +110,8 @@ docker run -d \
   --name mjrwtf \
   -p 8080:8080 \
   --env-file .env \
+  --mount type=bind,src="$PWD/data",dst=/app/data \
+  -e DATABASE_URL=/app/data/database.db \
   mjrwtf:latest
 ```
 

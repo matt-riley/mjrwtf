@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/matt-riley/mjrwtf/internal/adapters/http/templates/pages"
 	"github.com/matt-riley/mjrwtf/internal/application"
+	"github.com/matt-riley/mjrwtf/internal/domain/geolocation"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 )
 
@@ -20,6 +22,7 @@ type RedirectUseCase interface {
 // RedirectHandler handles HTTP redirect requests
 type RedirectHandler struct {
 	redirectUseCase RedirectUseCase
+	lookup          geolocation.LookupService
 }
 
 // NewRedirectHandler creates a new RedirectHandler
@@ -27,6 +30,12 @@ func NewRedirectHandler(redirectUseCase RedirectUseCase) *RedirectHandler {
 	return &RedirectHandler{
 		redirectUseCase: redirectUseCase,
 	}
+}
+
+// WithGeolocation enables country lookup for the direct client address.
+func (h *RedirectHandler) WithGeolocation(lookup geolocation.LookupService) *RedirectHandler {
+	h.lookup = lookup
+	return h
 }
 
 // Redirect handles GET /:shortCode - Redirect to original URL
@@ -39,10 +48,16 @@ func (h *RedirectHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Extract analytics data from request
-	// Note: IP address extraction is intentionally deferred until GeoIP integration
 	referrer := r.Header.Get("Referer")
 	userAgent := r.Header.Get("User-Agent")
-	country := "" // Country is empty for now (GeoIP not implemented yet)
+	country := ""
+	if h.lookup != nil {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		country = h.lookup.LookupCountry(r.Context(), host)
+	}
 
 	// Execute redirect use case
 	resp, err := h.redirectUseCase.Execute(r.Context(), application.RedirectRequest{

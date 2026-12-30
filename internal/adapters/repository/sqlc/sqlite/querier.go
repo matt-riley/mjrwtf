@@ -24,6 +24,7 @@ type Querier interface {
 	GetClicksByReferrerInTimeRange(ctx context.Context, arg GetClicksByReferrerInTimeRangeParams) ([]GetClicksByReferrerInTimeRangeRow, error)
 	GetTotalClickCount(ctx context.Context, urlID int64) (int64, error)
 	GetTotalClickCountInTimeRange(ctx context.Context, arg GetTotalClickCountInTimeRangeParams) (int64, error)
+	GetTotalClickCounts(ctx context.Context, urlIds []int64) ([]GetTotalClickCountsRow, error)
 	// ============================================================================
 	// URL Status Queries
 	// ============================================================================

@@ -3,6 +3,7 @@ package geolocation
 import (
 	"context"
 	"net/netip"
+	"sync"
 
 	"github.com/matt-riley/mjrwtf/internal/domain/geolocation"
 	"github.com/oschwald/geoip2-golang/v2"
@@ -10,6 +11,7 @@ import (
 
 // geoIP2Service implements the geolocation.LookupService interface using MaxMind GeoIP2.
 type geoIP2Service struct {
+	mu sync.RWMutex
 	db *geoip2.Reader
 }
 
@@ -38,6 +40,11 @@ func (s *geoIP2Service) LookupCountry(_ context.Context, ipAddress string) strin
 		return ""
 	}
 
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		return ""
+	}
 	record, err := s.db.Country(ip)
 	if err != nil {
 		// Lookup failed, return empty string (best effort)
@@ -49,8 +56,12 @@ func (s *geoIP2Service) LookupCountry(_ context.Context, ipAddress string) strin
 
 // Close releases the GeoIP2 database resources.
 func (s *geoIP2Service) Close() error {
-	if s.db != nil {
-		return s.db.Close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil
 	}
-	return nil
+	err := s.db.Close()
+	s.db = nil
+	return err
 }

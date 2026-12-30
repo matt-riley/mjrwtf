@@ -237,6 +237,10 @@ func (uc *RedirectURLUseCase) Execute(ctx context.Context, req RedirectRequest) 
 		}
 	}
 
+	// Count successful redirects independently of analytics queue capacity or write failures.
+	if !resp.IsGone && uc.metrics != nil {
+		uc.metrics.RecordURLClick(req.ShortCode)
+	}
 	uc.enqueueClick(clickRecordTask{
 		clickedAt: time.Now().UTC(),
 		urlID:     foundURL.ID,

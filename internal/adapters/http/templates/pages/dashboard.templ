@@ -6,8 +6,8 @@ import "fmt"
 import "time"
 
 // Dashboard renders the URL management dashboard page
-templ Dashboard(urls []application.URLResponse, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
-	@layouts.Base("Dashboard", dashboardContent(urls, clickCounts, totalCount, limit, offset, tailscaleLogin, showLogout))
+templ Dashboard(urls []application.URLResponse, shortURL func(string) string, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
+	@layouts.Base("Dashboard", dashboardContent(urls, shortURL, clickCounts, totalCount, limit, offset, tailscaleLogin, showLogout))
 }
 
 // DashboardWithError renders the dashboard with an error message
@@ -42,7 +42,7 @@ templ dashboardErrorContent(errorMessage string) {
 	</div>
 }
 
-templ dashboardContent(urls []application.URLResponse, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
+templ dashboardContent(urls []application.URLResponse, shortURL func(string) string, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
 	<div class="max-w-6xl mx-auto">
 		<div class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
 			<div>
@@ -105,7 +105,7 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 				<div class="bg-white rounded-lg shadow-md p-6">
 					<div class="flex items-center justify-between">
 						<div>
-							<p class="text-sm text-gray-600 mb-1">Total Clicks</p>
+							<p class="text-sm text-gray-600 mb-1">Clicks on this page</p>
 							<p class="text-3xl font-bold text-gray-900">{ fmt.Sprintf("%d", calculateTotalClicks(clickCounts)) }</p>
 						</div>
 						<div class="text-green-600 text-4xl" role="img" aria-label="Chart">📊</div>
@@ -114,7 +114,7 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 				<div class="bg-white rounded-lg shadow-md p-6">
 					<div class="flex items-center justify-between">
 						<div>
-							<p class="text-sm text-gray-600 mb-1">Avg. Clicks/URL</p>
+							<p class="text-sm text-gray-600 mb-1">Average clicks per URL on this page</p>
 							<p class="text-3xl font-bold text-gray-900">{ fmt.Sprintf("%.1f", calculateAvgClicksForPage(clickCounts)) }</p>
 						</div>
 						<div class="text-purple-600 text-4xl" role="img" aria-label="Target">🎯</div>
@@ -146,7 +146,7 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 						</thead>
 						<tbody class="bg-white divide-y divide-gray-200" id="urls-table-body">
 							for _, url := range urls {
-								@urlTableRow(url, clickCounts[url.ShortCode])
+								@urlTableRow(url, shortURL(url.ShortCode), clickCounts[url.ShortCode])
 							}
 						</tbody>
 					</table>
@@ -194,26 +194,23 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 			}
 		}
 	</div>
-	<!-- HTMX for dynamic delete -->
-	<script src="https://unpkg.com/htmx.org@1.9.10"></script>
 	<script>
-		// Remove the deleted row from the DOM after successful deletion
-		document.body.addEventListener('htmx:afterRequest', function(evt) {
-			// Check if the request was a DELETE and was successful (204 or 200)
-			if (evt.detail.verb === 'delete' && evt.detail.xhr.status >= 200 && evt.detail.xhr.status < 300) {
-				// Find the row with the data-short-code attribute matching the deleted short code
-				const deletedShortCode = evt.detail.path.split('/').pop();
-				const row = document.querySelector(`tr[data-short-code="${deletedShortCode}"]`);
-				if (row) {
-					row.remove();
-				}
-				// Hide the modal
-				const modal = document.getElementById('delete-modal');
-				if (modal) {
-					modal.classList.add('hidden');
-				}
+		async function deleteLink(form) {
+			const submit = form.querySelector('button');
+			if (submit.disabled) return;
+			submit.disabled = true;
+			const error = document.getElementById('delete-error');
+			error.textContent = '';
+			try {
+				const response = await fetch(form.action, { method: 'DELETE', redirect: 'error' });
+				if (!response.ok) throw new Error('Deletion failed');
+				// Reload the current page so pagination and totals reflect the server.
+				window.location.reload();
+			} catch {
+				error.textContent = 'Could not delete the link. Please try again.';
+				submit.disabled = false;
 			}
-		});
+		}
 
 		// Show delete confirmation modal
 		function confirmDelete(shortCode, originalURL) {
@@ -224,7 +221,8 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 			
 			modalShortCode.textContent = shortCode;
 			modalOriginalURL.textContent = originalURL;
-			deleteForm.setAttribute('hx-delete', '/api/urls/' + encodeURIComponent(shortCode));
+			deleteForm.action = '/api/urls/' + encodeURIComponent(shortCode);
+			document.getElementById('delete-error').textContent = '';
 			
 			modal.classList.remove('hidden');
 			
@@ -236,32 +234,20 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 			}
 		}
 
-		// Copy short code to clipboard
-		function copyShortCode(shortCode, event) {
-			const baseURL = window.location.origin;
-			const shortURL = baseURL + '/' + shortCode;
-			
-			if (navigator.clipboard && navigator.clipboard.writeText) {
-				navigator.clipboard.writeText(shortURL)
-					.then(() => {
-						// Show success feedback
-						const btn = event ? event.currentTarget : null;
-						if (btn) {
-							const originalText = btn.textContent;
-							btn.textContent = '✓';
-							setTimeout(() => {
-								btn.textContent = originalText;
-							}, 2000);
-						}
-					})
-					.catch(err => {
-						console.error('Failed to copy:', err);
-					});
+		async function copyShortURL(button) {
+			clearTimeout(button.feedbackTimer);
+			try {
+				await navigator.clipboard.writeText(button.dataset.url);
+				button.textContent = '✓';
+			} catch {
+				button.textContent = 'Copy failed';
 			}
+			button.feedbackTimer = setTimeout(() => { button.textContent = '📋'; }, 2500);
 		}
 
 		// Close modal
 		function closeModal() {
+			if (document.querySelector('#delete-form button:disabled')) return;
 			const modal = document.getElementById('delete-modal');
 			modal.classList.add('hidden');
 		}
@@ -285,13 +271,6 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 			}
 		});
 
-		// Set auth header before HTMX requests (using session-based auth)
-		// The session cookie is automatically sent with each request
-		document.body.addEventListener('htmx:configRequest', function(evt) {
-			// Session cookie is automatically included, but we still need to
-			// send the Bearer token for API endpoints that require it
-			// Note: This will be handled by proper session middleware
-		});
 	</script>
 	<!-- Delete Confirmation Modal -->
 	<div id="delete-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
@@ -302,6 +281,7 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 				<p class="text-sm text-gray-600 mb-1"><strong>Short Code:</strong> <span id="modal-short-code"></span></p>
 				<p class="text-sm text-gray-600 break-all"><strong>Original URL:</strong> <span id="modal-original-url"></span></p>
 			</div>
+			<p id="delete-error" class="text-red-700" role="alert"></p>
 			<div class="flex gap-3">
 				<button
 					onclick="closeModal()"
@@ -311,9 +291,7 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 				</button>
 				<form
 					id="delete-form"
-					hx-delete=""
-					hx-target="#delete-modal"
-					hx-swap="innerHTML"
+					onsubmit="event.preventDefault(); deleteLink(this)"
 					class="flex-1"
 				>
 					<button
@@ -328,14 +306,15 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 	</div>
 }
 
-templ urlTableRow(url application.URLResponse, clickCount int64) {
+templ urlTableRow(url application.URLResponse, shortURL string, clickCount int64) {
 	<tr id={ fmt.Sprintf("url-row-%s", url.ShortCode) } data-short-code={ url.ShortCode }>
 		<td class="px-6 py-4 whitespace-nowrap">
 			<div class="flex items-center">
 				<span class="text-sm font-medium text-blue-600 font-mono">{ url.ShortCode }</span>
 				<button
-					data-shortcode={ url.ShortCode }
-					onclick="copyShortCode(this.dataset.shortcode, event)"
+					data-url={ shortURL }
+					onclick="copyShortURL(this)"
+					aria-live="polite"
 					class="ml-2 text-gray-400 hover:text-gray-600"
 					title="Copy short URL"
 				>

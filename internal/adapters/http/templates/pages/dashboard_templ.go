@@ -15,7 +15,7 @@ import "fmt"
 import "time"
 
 // Dashboard renders the URL management dashboard page
-func Dashboard(urls []application.URLResponse, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) templ.Component {
+func Dashboard(urls []application.URLResponse, shortURL func(string) string, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -32,7 +32,7 @@ func Dashboard(urls []application.URLResponse, clickCounts map[string]int64, tot
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = layouts.Base("Dashboard", dashboardContent(urls, clickCounts, totalCount, limit, offset, tailscaleLogin, showLogout)).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layouts.Base("Dashboard", dashboardContent(urls, shortURL, clickCounts, totalCount, limit, offset, tailscaleLogin, showLogout)).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -104,7 +104,7 @@ func dashboardErrorContent(errorMessage string) templ.Component {
 	})
 }
 
-func dashboardContent(urls []application.URLResponse, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) templ.Component {
+func dashboardContent(urls []application.URLResponse, shortURL func(string) string, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -190,7 +190,7 @@ func dashboardContent(urls []application.URLResponse, clickCounts map[string]int
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</p></div><div class=\"text-blue-600 text-4xl\" role=\"img\" aria-label=\"Links\">🔗</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Total Clicks</p><p class=\"text-3xl font-bold text-gray-900\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</p></div><div class=\"text-blue-600 text-4xl\" role=\"img\" aria-label=\"Links\">🔗</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Clicks on this page</p><p class=\"text-3xl font-bold text-gray-900\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -203,7 +203,7 @@ func dashboardContent(urls []application.URLResponse, clickCounts map[string]int
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</p></div><div class=\"text-green-600 text-4xl\" role=\"img\" aria-label=\"Chart\">📊</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Avg. Clicks/URL</p><p class=\"text-3xl font-bold text-gray-900\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</p></div><div class=\"text-green-600 text-4xl\" role=\"img\" aria-label=\"Chart\">📊</div></div></div><div class=\"bg-white rounded-lg shadow-md p-6\"><div class=\"flex items-center justify-between\"><div><p class=\"text-sm text-gray-600 mb-1\">Average clicks per URL on this page</p><p class=\"text-3xl font-bold text-gray-900\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -221,7 +221,7 @@ func dashboardContent(urls []application.URLResponse, clickCounts map[string]int
 				return templ_7745c5c3_Err
 			}
 			for _, url := range urls {
-				templ_7745c5c3_Err = urlTableRow(url, clickCounts[url.ShortCode]).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = urlTableRow(url, shortURL(url.ShortCode), clickCounts[url.ShortCode]).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -328,7 +328,7 @@ func dashboardContent(urls []application.URLResponse, clickCounts map[string]int
 				}
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div><!-- HTMX for dynamic delete --><script src=\"https://unpkg.com/htmx.org@1.9.10\"></script><script>\n\t\t// Remove the deleted row from the DOM after successful deletion\n\t\tdocument.body.addEventListener('htmx:afterRequest', function(evt) {\n\t\t\t// Check if the request was a DELETE and was successful (204 or 200)\n\t\t\tif (evt.detail.verb === 'delete' && evt.detail.xhr.status >= 200 && evt.detail.xhr.status < 300) {\n\t\t\t\t// Find the row with the data-short-code attribute matching the deleted short code\n\t\t\t\tconst deletedShortCode = evt.detail.path.split('/').pop();\n\t\t\t\tconst row = document.querySelector(`tr[data-short-code=\"${deletedShortCode}\"]`);\n\t\t\t\tif (row) {\n\t\t\t\t\trow.remove();\n\t\t\t\t}\n\t\t\t\t// Hide the modal\n\t\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\t\tif (modal) {\n\t\t\t\t\tmodal.classList.add('hidden');\n\t\t\t\t}\n\t\t\t}\n\t\t});\n\n\t\t// Show delete confirmation modal\n\t\tfunction confirmDelete(shortCode, originalURL) {\n\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\tconst modalShortCode = document.getElementById('modal-short-code');\n\t\t\tconst modalOriginalURL = document.getElementById('modal-original-url');\n\t\t\tconst deleteForm = document.getElementById('delete-form');\n\t\t\t\n\t\t\tmodalShortCode.textContent = shortCode;\n\t\t\tmodalOriginalURL.textContent = originalURL;\n\t\t\tdeleteForm.setAttribute('hx-delete', '/api/urls/' + encodeURIComponent(shortCode));\n\t\t\t\n\t\t\tmodal.classList.remove('hidden');\n\t\t\t\n\t\t\t// Focus the first interactive element (cancel button) for keyboard accessibility\n\t\t\tconst cancelButton = modal.querySelector('button');\n\t\t\tif (cancelButton) {\n\t\t\t\t// Use setTimeout to ensure the modal is visible before focusing\n\t\t\t\tsetTimeout(() => cancelButton.focus(), 50);\n\t\t\t}\n\t\t}\n\n\t\t// Copy short code to clipboard\n\t\tfunction copyShortCode(shortCode, event) {\n\t\t\tconst baseURL = window.location.origin;\n\t\t\tconst shortURL = baseURL + '/' + shortCode;\n\t\t\t\n\t\t\tif (navigator.clipboard && navigator.clipboard.writeText) {\n\t\t\t\tnavigator.clipboard.writeText(shortURL)\n\t\t\t\t\t.then(() => {\n\t\t\t\t\t\t// Show success feedback\n\t\t\t\t\t\tconst btn = event ? event.currentTarget : null;\n\t\t\t\t\t\tif (btn) {\n\t\t\t\t\t\t\tconst originalText = btn.textContent;\n\t\t\t\t\t\t\tbtn.textContent = '✓';\n\t\t\t\t\t\t\tsetTimeout(() => {\n\t\t\t\t\t\t\t\tbtn.textContent = originalText;\n\t\t\t\t\t\t\t}, 2000);\n\t\t\t\t\t\t}\n\t\t\t\t\t})\n\t\t\t\t\t.catch(err => {\n\t\t\t\t\t\tconsole.error('Failed to copy:', err);\n\t\t\t\t\t});\n\t\t\t}\n\t\t}\n\n\t\t// Close modal\n\t\tfunction closeModal() {\n\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\tmodal.classList.add('hidden');\n\t\t}\n\n\t\t// Close modal on Escape key\n\t\tdocument.addEventListener('keydown', function(e) {\n\t\t\tif (e.key === 'Escape') {\n\t\t\t\tcloseModal();\n\t\t\t}\n\t\t});\n\n\t\t// Close delete modal on backdrop click\n\t\twindow.addEventListener('DOMContentLoaded', function() {\n\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\tif (modal) {\n\t\t\t\tmodal.addEventListener('click', function(e) {\n\t\t\t\t\tif (e.target === modal) {\n\t\t\t\t\t\tcloseModal();\n\t\t\t\t\t}\n\t\t\t\t});\n\t\t\t}\n\t\t});\n\n\t\t// Set auth header before HTMX requests (using session-based auth)\n\t\t// The session cookie is automatically sent with each request\n\t\tdocument.body.addEventListener('htmx:configRequest', function(evt) {\n\t\t\t// Session cookie is automatically included, but we still need to\n\t\t\t// send the Bearer token for API endpoints that require it\n\t\t\t// Note: This will be handled by proper session middleware\n\t\t});\n\t</script><!-- Delete Confirmation Modal --><div id=\"delete-modal\" class=\"hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"delete-modal-title\"><div class=\"bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6\"><h3 id=\"delete-modal-title\" class=\"text-xl font-bold text-gray-900 mb-4\">Confirm Deletion</h3><p class=\"text-gray-600 mb-2\">Are you sure you want to delete this URL?</p><div class=\"bg-gray-50 rounded p-3 mb-4\"><p class=\"text-sm text-gray-600 mb-1\"><strong>Short Code:</strong> <span id=\"modal-short-code\"></span></p><p class=\"text-sm text-gray-600 break-all\"><strong>Original URL:</strong> <span id=\"modal-original-url\"></span></p></div><div class=\"flex gap-3\"><button onclick=\"closeModal()\" class=\"flex-1 px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors\">Cancel</button><form id=\"delete-form\" hx-delete=\"\" hx-target=\"#delete-modal\" hx-swap=\"innerHTML\" class=\"flex-1\"><button type=\"submit\" class=\"w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors\">Delete</button></form></div></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div><script>\n\t\tasync function deleteLink(form) {\n\t\t\tconst submit = form.querySelector('button');\n\t\t\tif (submit.disabled) return;\n\t\t\tsubmit.disabled = true;\n\t\t\tconst error = document.getElementById('delete-error');\n\t\t\terror.textContent = '';\n\t\t\ttry {\n\t\t\t\tconst response = await fetch(form.action, { method: 'DELETE', redirect: 'error' });\n\t\t\t\tif (!response.ok) throw new Error('Deletion failed');\n\t\t\t\t// Reload the current page so pagination and totals reflect the server.\n\t\t\t\twindow.location.reload();\n\t\t\t} catch {\n\t\t\t\terror.textContent = 'Could not delete the link. Please try again.';\n\t\t\t\tsubmit.disabled = false;\n\t\t\t}\n\t\t}\n\n\t\t// Show delete confirmation modal\n\t\tfunction confirmDelete(shortCode, originalURL) {\n\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\tconst modalShortCode = document.getElementById('modal-short-code');\n\t\t\tconst modalOriginalURL = document.getElementById('modal-original-url');\n\t\t\tconst deleteForm = document.getElementById('delete-form');\n\t\t\t\n\t\t\tmodalShortCode.textContent = shortCode;\n\t\t\tmodalOriginalURL.textContent = originalURL;\n\t\t\tdeleteForm.action = '/api/urls/' + encodeURIComponent(shortCode);\n\t\t\tdocument.getElementById('delete-error').textContent = '';\n\t\t\t\n\t\t\tmodal.classList.remove('hidden');\n\t\t\t\n\t\t\t// Focus the first interactive element (cancel button) for keyboard accessibility\n\t\t\tconst cancelButton = modal.querySelector('button');\n\t\t\tif (cancelButton) {\n\t\t\t\t// Use setTimeout to ensure the modal is visible before focusing\n\t\t\t\tsetTimeout(() => cancelButton.focus(), 50);\n\t\t\t}\n\t\t}\n\n\t\tasync function copyShortURL(button) {\n\t\t\tclearTimeout(button.feedbackTimer);\n\t\t\ttry {\n\t\t\t\tawait navigator.clipboard.writeText(button.dataset.url);\n\t\t\t\tbutton.textContent = '✓';\n\t\t\t} catch {\n\t\t\t\tbutton.textContent = 'Copy failed';\n\t\t\t}\n\t\t\tbutton.feedbackTimer = setTimeout(() => { button.textContent = '📋'; }, 2500);\n\t\t}\n\n\t\t// Close modal\n\t\tfunction closeModal() {\n\t\t\tif (document.querySelector('#delete-form button:disabled')) return;\n\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\tmodal.classList.add('hidden');\n\t\t}\n\n\t\t// Close modal on Escape key\n\t\tdocument.addEventListener('keydown', function(e) {\n\t\t\tif (e.key === 'Escape') {\n\t\t\t\tcloseModal();\n\t\t\t}\n\t\t});\n\n\t\t// Close delete modal on backdrop click\n\t\twindow.addEventListener('DOMContentLoaded', function() {\n\t\t\tconst modal = document.getElementById('delete-modal');\n\t\t\tif (modal) {\n\t\t\t\tmodal.addEventListener('click', function(e) {\n\t\t\t\t\tif (e.target === modal) {\n\t\t\t\t\t\tcloseModal();\n\t\t\t\t\t}\n\t\t\t\t});\n\t\t\t}\n\t\t});\n\n\t</script><!-- Delete Confirmation Modal --><div id=\"delete-modal\" class=\"hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"delete-modal-title\"><div class=\"bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6\"><h3 id=\"delete-modal-title\" class=\"text-xl font-bold text-gray-900 mb-4\">Confirm Deletion</h3><p class=\"text-gray-600 mb-2\">Are you sure you want to delete this URL?</p><div class=\"bg-gray-50 rounded p-3 mb-4\"><p class=\"text-sm text-gray-600 mb-1\"><strong>Short Code:</strong> <span id=\"modal-short-code\"></span></p><p class=\"text-sm text-gray-600 break-all\"><strong>Original URL:</strong> <span id=\"modal-original-url\"></span></p></div><p id=\"delete-error\" class=\"text-red-700\" role=\"alert\"></p><div class=\"flex gap-3\"><button onclick=\"closeModal()\" class=\"flex-1 px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors\">Cancel</button><form id=\"delete-form\" onsubmit=\"event.preventDefault(); deleteLink(this)\" class=\"flex-1\"><button type=\"submit\" class=\"w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors\">Delete</button></form></div></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -336,7 +336,7 @@ func dashboardContent(urls []application.URLResponse, clickCounts map[string]int
 	})
 }
 
-func urlTableRow(url application.URLResponse, clickCount int64) templ.Component {
+func urlTableRow(url application.URLResponse, shortURL string, clickCount int64) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -360,7 +360,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var17 string
 		templ_7745c5c3_Var17, templ_7745c5c3_Err = templruntime.NewAttributeExpression(fmt.Sprintf("url-row-%s", url.ShortCode)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 332, Col: 50}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 310, Col: 50}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var17)
 		if templ_7745c5c3_Err != nil {
@@ -373,7 +373,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var18 string
 		templ_7745c5c3_Var18, templ_7745c5c3_Err = templruntime.NewAttributeExpression(url.ShortCode).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 332, Col: 84}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 310, Col: 84}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var18)
 		if templ_7745c5c3_Err != nil {
@@ -386,33 +386,33 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var19 string
 		templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(url.ShortCode)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 335, Col: 77}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 313, Col: 77}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</span> <button data-shortcode=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "</span> <button data-url=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var20 string
-		templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(url.ShortCode).Resolve(ctx)
+		templ_7745c5c3_Var20, templ_7745c5c3_Err = templruntime.NewAttributeExpression(shortURL).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 337, Col: 35}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 315, Col: 24}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var20)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\" onclick=\"copyShortCode(this.dataset.shortcode, event)\" class=\"ml-2 text-gray-400 hover:text-gray-600\" title=\"Copy short URL\">📋</button></div></td><td class=\"px-6 py-4\"><div class=\"text-sm text-gray-900 truncate max-w-xs\" title=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\" onclick=\"copyShortURL(this)\" aria-live=\"polite\" class=\"ml-2 text-gray-400 hover:text-gray-600\" title=\"Copy short URL\">📋</button></div></td><td class=\"px-6 py-4\"><div class=\"text-sm text-gray-900 truncate max-w-xs\" title=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var21 string
 		templ_7745c5c3_Var21, templ_7745c5c3_Err = templruntime.NewAttributeExpression(url.OriginalURL).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 347, Col: 79}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 326, Col: 79}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var21)
 		if templ_7745c5c3_Err != nil {
@@ -425,7 +425,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var22 string
 		templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(url.OriginalURL)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 348, Col: 21}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 327, Col: 21}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 		if templ_7745c5c3_Err != nil {
@@ -438,7 +438,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var23 string
 		templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(formatDate(url.CreatedAt))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 353, Col: 31}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 332, Col: 31}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 		if templ_7745c5c3_Err != nil {
@@ -451,7 +451,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var24 string
 		templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", clickCount))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 358, Col: 85}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 337, Col: 85}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 		if templ_7745c5c3_Err != nil {
@@ -464,7 +464,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var25 string
 		templ_7745c5c3_Var25, templ_7745c5c3_Err = templruntime.NewAttributeExpression(url.ShortCode).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 363, Col: 34}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 342, Col: 34}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var25)
 		if templ_7745c5c3_Err != nil {
@@ -477,7 +477,7 @@ func urlTableRow(url application.URLResponse, clickCount int64) templ.Component 
 		var templ_7745c5c3_Var26 string
 		templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression(url.OriginalURL).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 364, Col: 30}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/adapters/http/templates/pages/dashboard.templ`, Line: 343, Col: 30}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 		if templ_7745c5c3_Err != nil {

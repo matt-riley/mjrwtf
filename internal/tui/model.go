@@ -18,6 +18,7 @@ import (
 )
 
 var clipboardWriteAll = clipboard.WriteAll
+var clipboardReadAll = clipboard.ReadAll
 
 const (
 	createInputSideMargin = 10
@@ -41,13 +42,21 @@ const (
 	minStatusWidth    = 10
 )
 
-type model struct {
-	cfg      tui_config.Config
-	warnings []string
+type clipboardResult struct {
+	session uint64
+	content string
+	err     error
+}
 
-	spinner spinner.Model
-	loading bool
-	status  string
+type model struct {
+	editorSession uint64
+	cfg           tui_config.Config
+	warnings      []string
+
+	spinner     spinner.Model
+	loading     bool
+	listRequest uint64
+	status      string
 
 	createInput   textinput.Model
 	createLoading bool
@@ -58,14 +67,16 @@ type model struct {
 
 	mode viewMode
 
-	urls        []tuiURL
-	filtered    []tuiURL
-	cursor      int
-	filterQuery string
-	total       int
+	urls         []tuiURL
+	filtered     []tuiURL
+	cursor       int
+	filterQuery  string
+	appliedQuery string
+	total        int
 
 	// Analytics view state
 	analyticsLoading   bool
+	analyticsRequest   uint64
 	analytics          *client.GetAnalyticsResponse
 	analyticsShortCode string
 	analyticsScroll    int
@@ -127,7 +138,7 @@ func newModel(cfg tui_config.Config, warnings []string) model {
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset, m.listRequest))
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -158,22 +169,26 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyPressMsg:
 		switch msg.String() {
-		case "q", "ctrl+c":
+		case "ctrl+c":
+			return m, tea.Quit
+		case "q":
+			if m.mode == modeCreating || m.mode == modeFiltering || m.mode == modeAnalyticsTimeRange {
+				break
+			}
 			return m, tea.Quit
 		}
 
 		switch m.mode {
 		case modeCreating:
+			if m.createLoading {
+				return m, nil
+			}
 			switch msg.String() {
 			case "esc":
 				m.mode = modeBrowsing
-				m.createLoading = false
 				m.status = "Create cancelled"
 				return m, nil
 			case "enter":
-				if m.createLoading {
-					return m, nil
-				}
 				original := strings.TrimSpace(m.createInput.Value())
 				if err := validateHTTPURL(original); err != nil {
 					m.status = "Error: " + err.Error()
@@ -183,9 +198,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Creating..."
 				return m, tea.Batch(m.spinner.Tick, createURLCmd(m.cfg, original))
 			default:
-				var cmd tea.Cmd
-				m.createInput, cmd = m.createInput.Update(msg)
-				return m, cmd
+				return m.updateEditor(msg)
 			}
 
 		case modeAnalyticsTimeRange:
@@ -195,6 +208,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.status = "Time range cancelled"
 				return m, nil
 			case "tab":
+				m.editorSession++
 				if m.analyticsRangeFocus == 0 {
 					m.analyticsRangeFocus = 1
 					m.analyticsStartInput.Blur()
@@ -207,6 +221,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			case "enter":
 				if m.analyticsRangeFocus == 0 {
+					m.editorSession++
 					m.analyticsRangeFocus = 1
 					m.analyticsStartInput.Blur()
 					cmd := m.analyticsEndInput.Focus()
@@ -253,24 +268,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analytics = nil
 				m.analyticsScroll = 0
 				m.status = "Loading analytics..."
-				return m, tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, m.analyticsStartTime, m.analyticsEndTime))
+				return m, m.requestGetAnalytics()
 			default:
-				var cmd tea.Cmd
-				if m.analyticsRangeFocus == 0 {
-					m.analyticsStartInput, cmd = m.analyticsStartInput.Update(msg)
-				} else {
-					m.analyticsEndInput, cmd = m.analyticsEndInput.Update(msg)
-				}
-				return m, cmd
+				return m.updateEditor(msg)
 			}
 
 		case modeViewingAnalytics:
 			switch msg.String() {
 			case "b", "esc":
+				m.analyticsLoading = false
 				m.mode = modeBrowsing
 				m.status = "Back to list"
 				return m, nil
 			case "t":
+				m.analyticsLoading = false
+				m.editorSession++
 				m.mode = modeAnalyticsTimeRange
 				m.analyticsRangeFocus = 0
 
@@ -297,7 +309,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analytics = nil
 				m.analyticsScroll = 0
 				m.status = "Refreshing analytics..."
-				return m, tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, m.analyticsStartTime, m.analyticsEndTime))
+				return m, m.requestGetAnalytics()
 			case "j", "down":
 				lines := m.analyticsLines()
 				visible := m.analyticsVisibleLines()
@@ -317,18 +329,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case modeDeleteConfirm:
+			if m.deleteLoading {
+				return m, nil
+			}
 			switch msg.String() {
 			case "esc", "n":
 				m.mode = modeBrowsing
-				m.deleteLoading = false
 				m.deleteConfirmShortCode = ""
 				m.deleteConfirmOriginalURL = ""
 				m.status = "Delete cancelled"
 				return m, nil
 			case "enter", "y":
-				if m.deleteLoading {
-					return m, nil
-				}
 				if strings.TrimSpace(m.deleteConfirmShortCode) == "" {
 					m.mode = modeBrowsing
 					m.status = "No selected URL"
@@ -339,15 +350,27 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Batch(m.spinner.Tick, deleteURLCmd(m.cfg, m.deleteConfirmShortCode))
 			}
 
+		case modeFiltering:
+			switch msg.String() {
+			case "esc":
+				m.cancelFilter()
+			case "enter":
+				m.applyFilter()
+				m.status = fmt.Sprintf("Filtered to %d/%d", len(m.filtered), len(m.urls))
+			default:
+				m.filterInput(msg)
+			}
+			return m, nil
+
 		default:
 			switch msg.String() {
 			case "r":
 				m.loading = true
 				m.status = "Refreshing..."
-				return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+				return m, m.requestListURLs()
 			case "c":
+				m.editorSession++
 				m.mode = modeCreating
-				m.createLoading = false
 				m.createInput.SetValue("")
 				cmd := m.createInput.Focus()
 				m.status = "Create: enter original URL"
@@ -372,7 +395,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analyticsStartTime = nil
 				m.analyticsEndTime = nil
 				m.status = "Loading analytics..."
-				return m, tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, nil, nil))
+				return m, m.requestGetAnalytics()
 			case "d":
 				if m.loading {
 					return m, nil
@@ -387,20 +410,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				u := m.filtered[m.cursor]
 				m.mode = modeDeleteConfirm
-				m.deleteLoading = false
 				m.deleteConfirmShortCode = u.ShortCode
 				m.deleteConfirmOriginalURL = u.OriginalURL
 				m.status = fmt.Sprintf("Confirm delete: %s", u.ShortCode)
 				return m, nil
 			case "j", "down":
-				if m.mode != modeFiltering {
-					m.cursorDown()
-				}
+				m.cursorDown()
 				return m, nil
 			case "k", "up":
-				if m.mode != modeFiltering {
-					m.cursorUp()
-				}
+				m.cursorUp()
 				return m, nil
 			case "n":
 				return m.nextPage()
@@ -409,22 +427,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "/":
 				m.startFilter()
 				return m, nil
-			case "esc":
-				if m.mode == modeFiltering {
-					m.cancelFilter()
-					return m, nil
-				}
-			case "enter":
-				if m.mode == modeFiltering {
-					m.applyFilter()
-					m.status = fmt.Sprintf("Filtered to %d/%d", len(m.filtered), len(m.urls))
-					return m, nil
-				}
-			default:
-				if m.mode == modeFiltering {
-					m.filterInput(msg)
-					return m, nil
-				}
+
 			}
 		}
 
@@ -437,18 +440,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case listURLsMsg:
+		if msg.requestID != m.listRequest {
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
+			if m.mode != modeBrowsing {
+				return m, nil
+			}
 			m.status = fmt.Sprintf("List failed: %v", msg.err)
 			return m, nil
 		}
 		m.urls = msg.urls
 		m.total = msg.total
-		m.applyFilter() // reapply current filter after refresh/page change
+		m.refreshFilteredURLs()
+		if m.mode != modeBrowsing {
+			return m, nil
+		}
 		m.status = fmt.Sprintf("Loaded %d/%d", len(m.filtered), m.total)
 		return m, nil
 
 	case getAnalyticsMsg:
+		if msg.requestID != m.analyticsRequest || m.mode != modeViewingAnalytics {
+			return m, nil
+		}
 		m.analyticsLoading = false
 		if msg.err != nil {
 			if apiErr, ok := msg.err.(*client.APIError); ok {
@@ -472,7 +487,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if apiErr.StatusCode == 404 {
 					m.status = fmt.Sprintf("Delete: %s not found (already deleted?)", msg.shortCode)
 					m.loading = true
-					return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+					return m, m.requestListURLs()
 				}
 				m.status = fmt.Sprintf("Delete failed (%d): %s", apiErr.StatusCode, apiErr.Message)
 			} else {
@@ -544,10 +559,52 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cursor = 0
 
 		m.loading = true
-		return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+		return m, m.requestListURLs()
+	default:
+		return m.updateEditor(msg)
 	}
 
 	return m, nil
+}
+
+func (m model) updateEditor(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var input *textinput.Model
+	switch m.mode {
+	case modeCreating:
+		if m.createLoading {
+			return m, nil
+		}
+		input = &m.createInput
+	case modeAnalyticsTimeRange:
+		input = &m.analyticsStartInput
+		if m.analyticsRangeFocus == 1 {
+			input = &m.analyticsEndInput
+		}
+	default:
+		return m, nil
+	}
+	switch event := msg.(type) {
+	case tea.KeyPressMsg:
+		if event.String() == "ctrl+v" {
+			session := m.editorSession
+			return m, func() tea.Msg {
+				content, err := clipboardReadAll()
+				return clipboardResult{session: session, content: content, err: err}
+			}
+		}
+	case clipboardResult:
+		if event.session != m.editorSession {
+			return m, nil
+		}
+		if event.err != nil {
+			m.status = fmt.Sprintf("Paste failed: %v", event.err)
+			return m, nil
+		}
+		msg = tea.PasteMsg{Content: event.content}
+	}
+	var cmd tea.Cmd
+	*input, cmd = input.Update(msg)
+	return m, cmd
 }
 
 func (m model) View() tea.View {
@@ -607,7 +664,7 @@ func (m model) mainLine() string {
 
 		if len(m.filtered) == 0 {
 			msgText := "No URLs yet. Press [c] to create one, or [r] to refresh."
-			if strings.TrimSpace(m.filterQuery) != "" {
+			if strings.TrimSpace(m.appliedQuery) != "" {
 				msgText = "No matches for filter. Press [/] to change the filter (or [/] then [esc] to clear)."
 			} else if m.offset > 0 {
 				msgText = "No URLs on this page. Press [p] for previous page, or [r] to refresh."
@@ -765,14 +822,20 @@ func statusStyleForText(status string) lipgloss.Style {
 func (m model) footer() string {
 	hintsLine := "[j/k/↑/↓] move  [n/p] page  [/] filter  [c] create  [d] delete  [a] analytics  [r] refresh  [q] quit"
 	switch m.mode {
+	case modeFiltering:
+		hintsLine = "[enter] apply  [esc] clear  [ctrl+c] quit"
 	case modeCreating:
-		hintsLine = "[enter] submit  [esc] cancel  [q] quit"
+		hintsLine = "[enter] submit  [esc] cancel  [ctrl+c] quit"
 	case modeViewingAnalytics:
 		hintsLine = "[j/k/↑/↓] scroll  [t] time range  [r] refresh  [b/esc] back  [q] quit"
 	case modeAnalyticsTimeRange:
-		hintsLine = "[tab] switch field  [enter] next/apply  [esc] cancel  [q] quit"
+		hintsLine = "[tab] switch field  [enter] next/apply  [esc] cancel  [ctrl+c] quit"
 	case modeDeleteConfirm:
 		hintsLine = "[enter/y] confirm  [esc/n] cancel  [q] quit"
+	}
+
+	if m.createLoading || m.deleteLoading {
+		hintsLine = "[ctrl+c] quit"
 	}
 
 	hints := styles.HintStyle.Render(hintsLine)
