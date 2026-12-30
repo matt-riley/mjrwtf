@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -48,6 +49,15 @@ jobs:
           fetch-depth: 0
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
+
+      - name: Verify the tagged commit passed main CI
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$sha" \
+            --jq '.workflow_runs[0].conclusion' | grep -Fx success
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -83,7 +93,7 @@ jobs:
         run: |
           version=${TAG#mjrwtf-v}
           version=${version:-0.0.0}
-          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1
+          export VERSION="$version" GOOS=linux GOARCH=amd64 CGO_ENABLED=1
           mkdir assets
           for name in server migrate; do
             goreleaser build --clean --snapshot --single-target --id "$name" --output "assets/${name}_${version}_linux_amd64"
