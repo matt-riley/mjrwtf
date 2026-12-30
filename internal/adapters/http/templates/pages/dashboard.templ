@@ -6,8 +6,8 @@ import "fmt"
 import "time"
 
 // Dashboard renders the URL management dashboard page
-templ Dashboard(urls []application.URLResponse, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
-	@layouts.Base("Dashboard", dashboardContent(urls, clickCounts, totalCount, limit, offset, tailscaleLogin, showLogout))
+templ Dashboard(urls []application.URLResponse, shortURL func(string) string, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
+	@layouts.Base("Dashboard", dashboardContent(urls, shortURL, clickCounts, totalCount, limit, offset, tailscaleLogin, showLogout))
 }
 
 // DashboardWithError renders the dashboard with an error message
@@ -42,7 +42,7 @@ templ dashboardErrorContent(errorMessage string) {
 	</div>
 }
 
-templ dashboardContent(urls []application.URLResponse, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
+templ dashboardContent(urls []application.URLResponse, shortURL func(string) string, clickCounts map[string]int64, totalCount int, limit int, offset int, tailscaleLogin string, showLogout bool) {
 	<div class="max-w-6xl mx-auto">
 		<div class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
 			<div>
@@ -146,7 +146,7 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 						</thead>
 						<tbody class="bg-white divide-y divide-gray-200" id="urls-table-body">
 							for _, url := range urls {
-								@urlTableRow(url, clickCounts[url.ShortCode])
+								@urlTableRow(url, shortURL(url.ShortCode), clickCounts[url.ShortCode])
 							}
 						</tbody>
 					</table>
@@ -234,28 +234,15 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 			}
 		}
 
-		// Copy short code to clipboard
-		function copyShortCode(shortCode, event) {
-			const baseURL = window.location.origin;
-			const shortURL = baseURL + '/' + shortCode;
-			
-			if (navigator.clipboard && navigator.clipboard.writeText) {
-				navigator.clipboard.writeText(shortURL)
-					.then(() => {
-						// Show success feedback
-						const btn = event ? event.currentTarget : null;
-						if (btn) {
-							const originalText = btn.textContent;
-							btn.textContent = '✓';
-							setTimeout(() => {
-								btn.textContent = originalText;
-							}, 2000);
-						}
-					})
-					.catch(err => {
-						console.error('Failed to copy:', err);
-					});
+		async function copyShortURL(button) {
+			clearTimeout(button.feedbackTimer);
+			try {
+				await navigator.clipboard.writeText(button.dataset.url);
+				button.textContent = '✓';
+			} catch {
+				button.textContent = 'Copy failed';
 			}
+			button.feedbackTimer = setTimeout(() => { button.textContent = '📋'; }, 2500);
 		}
 
 		// Close modal
@@ -319,14 +306,15 @@ templ dashboardContent(urls []application.URLResponse, clickCounts map[string]in
 	</div>
 }
 
-templ urlTableRow(url application.URLResponse, clickCount int64) {
+templ urlTableRow(url application.URLResponse, shortURL string, clickCount int64) {
 	<tr id={ fmt.Sprintf("url-row-%s", url.ShortCode) } data-short-code={ url.ShortCode }>
 		<td class="px-6 py-4 whitespace-nowrap">
 			<div class="flex items-center">
 				<span class="text-sm font-medium text-blue-600 font-mono">{ url.ShortCode }</span>
 				<button
-					data-shortcode={ url.ShortCode }
-					onclick="copyShortCode(this.dataset.shortcode, event)"
+					data-url={ shortURL }
+					onclick="copyShortURL(this)"
+					aria-live="polite"
 					class="ml-2 text-gray-400 hover:text-gray-600"
 					title="Copy short URL"
 				>

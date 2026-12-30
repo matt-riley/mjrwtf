@@ -287,7 +287,7 @@ func (h *PageHandler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	showLogout := tailscaleLogin == "" // logout only applies to session-based auth
 
 	w.WriteHeader(http.StatusOK)
-	if err := pages.Dashboard(resp.URLs, clickCounts, resp.Total, limit, offset, tailscaleLogin, showLogout).Render(r.Context(), w); err != nil {
+	if err := pages.Dashboard(resp.URLs, h.createUseCase.ShortURL, clickCounts, resp.Total, limit, offset, tailscaleLogin, showLogout).Render(r.Context(), w); err != nil {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("Error rendering page"))
 	}
