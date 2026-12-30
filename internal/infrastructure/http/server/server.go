@@ -261,6 +261,7 @@ func (s *Server) buildHandlers() (*routeHandlers, error) {
 	// Wrap repositories with timeout middleware to ensure all database operations have bounded execution time
 	urlRepo = repository.NewURLRepositoryWithTimeout(urlRepo, dbTimeout)
 	clickRepo = repository.NewClickRepositoryWithTimeout(clickRepo, dbTimeout)
+	urlStatusRepo = repository.NewURLStatusRepositoryWithTimeout(urlStatusRepo, dbTimeout)
 
 	// Initialize URL generator
 	generator, err := url.NewGenerator(urlRepo, url.DefaultGeneratorConfig())
