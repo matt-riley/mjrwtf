@@ -169,16 +169,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		switch m.mode {
 		case modeCreating:
+			if m.createLoading {
+				return m, nil
+			}
 			switch msg.String() {
 			case "esc":
 				m.mode = modeBrowsing
-				m.createLoading = false
 				m.status = "Create cancelled"
 				return m, nil
 			case "enter":
-				if m.createLoading {
-					return m, nil
-				}
 				original := strings.TrimSpace(m.createInput.Value())
 				if err := validateHTTPURL(original); err != nil {
 					m.status = "Error: " + err.Error()
@@ -322,18 +321,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case modeDeleteConfirm:
+			if m.deleteLoading {
+				return m, nil
+			}
 			switch msg.String() {
 			case "esc", "n":
 				m.mode = modeBrowsing
-				m.deleteLoading = false
 				m.deleteConfirmShortCode = ""
 				m.deleteConfirmOriginalURL = ""
 				m.status = "Delete cancelled"
 				return m, nil
 			case "enter", "y":
-				if m.deleteLoading {
-					return m, nil
-				}
 				if strings.TrimSpace(m.deleteConfirmShortCode) == "" {
 					m.mode = modeBrowsing
 					m.status = "No selected URL"
@@ -364,7 +362,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
 			case "c":
 				m.mode = modeCreating
-				m.createLoading = false
 				m.createInput.SetValue("")
 				cmd := m.createInput.Focus()
 				m.status = "Create: enter original URL"
@@ -404,7 +401,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				u := m.filtered[m.cursor]
 				m.mode = modeDeleteConfirm
-				m.deleteLoading = false
 				m.deleteConfirmShortCode = u.ShortCode
 				m.deleteConfirmOriginalURL = u.OriginalURL
 				m.status = fmt.Sprintf("Confirm delete: %s", u.ShortCode)
@@ -773,6 +769,10 @@ func (m model) footer() string {
 		hintsLine = "[tab] switch field  [enter] next/apply  [esc] cancel  [ctrl+c] quit"
 	case modeDeleteConfirm:
 		hintsLine = "[enter/y] confirm  [esc/n] cancel  [q] quit"
+	}
+
+	if m.createLoading || m.deleteLoading {
+		hintsLine = "[ctrl+c] quit"
 	}
 
 	hints := styles.HintStyle.Render(hintsLine)

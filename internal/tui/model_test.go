@@ -613,3 +613,81 @@ func TestEditorKeys(t *testing.T) {
 		t.Fatal("expected confirmed delete")
 	}
 }
+
+func TestPendingMutation(t *testing.T) {
+	original := clipboardWriteAll
+	clipboardWriteAll = func(string) error { return nil }
+	t.Cleanup(func() { clipboardWriteAll = original })
+	for _, operation := range []string{"Create", "Delete"} {
+		for _, fail := range []bool{false, true} {
+			t.Run(operation, func(t *testing.T) {
+				started := make(chan struct{})
+				release := make(chan struct{})
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					close(started)
+					<-release
+					if fail {
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					if operation == "Create" {
+						w.WriteHeader(http.StatusCreated)
+						_, _ = io.WriteString(w, `{"short_code":"abc","short_url":"https://example.com/abc"}`)
+					} else {
+						w.WriteHeader(http.StatusNoContent)
+					}
+				}))
+				defer srv.Close()
+				released := false
+				defer func() {
+					if !released {
+						close(release)
+					}
+				}()
+				m := newModel(tui_config.Config{BaseURL: srv.URL, Token: "t"}, nil)
+				m.loading = false
+				m.urls = []tuiURL{{ShortCode: "abc"}}
+				m.filtered = m.urls
+				update := func(msg tea.Msg) tea.Cmd {
+					next, cmd := m.Update(msg)
+					m = requireModel(t, next)
+					return cmd
+				}
+				if operation == "Create" {
+					update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+					m.createInput.SetValue("https://example.com")
+				} else {
+					update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+					update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+					if m.mode != modeBrowsing || m.status != "Delete cancelled" {
+						t.Fatal(m.status)
+					}
+					update(tea.KeyPressMsg{Code: 'd', Text: "d"})
+				}
+				enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+				batch, ok := update(enter)().(tea.BatchMsg)
+				if !ok || len(batch) != 2 {
+					t.Fatal("expected mutation and spinner")
+				}
+				result := make(chan tea.Msg, 1)
+				go func() { result <- batch[1]() }()
+				select {
+				case <-started:
+				case msg := <-result:
+					t.Fatalf("request finished early: %v", msg)
+				}
+				for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEscape}, {Code: 'n', Text: "n"}, enter, {Code: 'y', Text: "y"}} {
+					if update(key) != nil || (!m.createLoading && !m.deleteLoading) || strings.Contains(m.status, "cancel") {
+						t.Fatalf("pending %s: %s", operation, m.status)
+					}
+				}
+				close(release)
+				released = true
+				update(<-result)
+				if m.mode != modeBrowsing || m.createLoading || m.deleteLoading || strings.Contains(m.status, "failed") != fail {
+					t.Fatal(m.status)
+				}
+			})
+		}
+	}
+}
