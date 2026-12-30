@@ -5,10 +5,10 @@ info:
     A URL shortener service built with Go following hexagonal architecture principles.
     
     ## Authentication
-    Most API endpoints require Bearer token authentication. Include your token in the Authorization header:
-    ```
-    Authorization: Bearer YOUR_TOKEN_HERE
-    ```
+    In standard mode, URL operations accept either a Bearer token in the Authorization
+    header or the mjrwtf_session cookie issued by the dashboard login. In Tailscale
+    mode, URL operations use Tailscale identity instead. Metrics authentication is
+    controlled separately by METRICS_AUTH_ENABLED and uses Bearer tokens when enabled.
     
     ## Rate Limiting
     The service implements rate limiting on the redirect endpoint and authenticated API routes to prevent abuse.
@@ -42,6 +42,7 @@ paths:
         - urls
       security:
         - BearerAuth: []
+        - SessionCookie: []
       requestBody:
         required: true
         content:
@@ -98,6 +99,7 @@ paths:
         - urls
       security:
         - BearerAuth: []
+        - SessionCookie: []
       parameters:
         - name: limit
           in: query
@@ -162,6 +164,7 @@ paths:
         - urls
       security:
         - BearerAuth: []
+        - SessionCookie: []
       parameters:
         - name: shortCode
           in: path
@@ -199,6 +202,7 @@ paths:
         - analytics
       security:
         - BearerAuth: []
+        - SessionCookie: []
       parameters:
         - name: shortCode
           in: path
@@ -423,6 +427,11 @@ paths:
 
 components:
   securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: mjrwtf_session
+      description: Standard-mode session cookie issued by the dashboard login.
     BearerAuth:
       type: http
       scheme: bearer
