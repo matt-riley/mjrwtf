@@ -27,4 +27,6 @@ else
     exit 1
 fi
 
+make generate-css
+
 echo "Code generation complete!"

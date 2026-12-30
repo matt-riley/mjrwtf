@@ -74,11 +74,14 @@ jobs:
       - name: Generate sqlc code
         run: sqlc generate
 
-      - name: Verify templ generated files are up to date
+      - name: Generate stylesheet
+        run: make generate-css
+
+      - name: Verify generated templates and stylesheet are up to date
         run: |
           if [ -n "$(git status --porcelain internal/adapters/http/templates)" ]; then
-            echo "Error: templ generated files are out of date"
-            echo "Run 'templ generate' locally and commit the changes"
+            echo "Error: generated templates or stylesheet are out of date"
+            echo "Run 'make generate' locally and commit the changes"
             git status --porcelain internal/adapters/http/templates
             exit 1
           fi

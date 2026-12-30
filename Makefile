@@ -9,7 +9,7 @@
 # Default target
 help:
 	@echo "Available targets:"
-	@echo "  generate          - Run code generation (sqlc + templ)"
+	@echo "  generate          - Run code generation (sqlc + templ + Tailwind)"
 	@echo "  test              - Run all tests (unit + integration)"
 	@echo "  test-unit         - Run Go tests in short mode"
 	@echo "  test-integration  - Run integration tests only"
@@ -42,8 +42,16 @@ help:
 	@echo "  docker-compose-logs - View logs from all services"
 	@echo "  docker-compose-ps - List running services"
 
-# Generate all code (sqlc + templ)
-generate:
+# Tailwind is locked separately from the browser test dependencies.
+.PHONY: generate-css
+generate-css: internal/adapters/http/templates/node_modules/.package-lock.json
+	npm --prefix internal/adapters/http/templates run build
+
+internal/adapters/http/templates/node_modules/.package-lock.json: internal/adapters/http/templates/package-lock.json internal/adapters/http/templates/package.json
+	npm --prefix internal/adapters/http/templates ci --ignore-scripts --no-audit
+
+# Generate all code (sqlc + templ + Tailwind)
+generate: generate-css
 	@echo "Running code generation..."
 	@if command -v sqlc >/dev/null 2>&1; then \
 		sqlc generate; \
@@ -145,7 +153,7 @@ validate-openapi:
 	fi
 
 # Generate Go code from Templ templates
-templ-generate:
+templ-generate: generate-css
 	@if command -v templ >/dev/null 2>&1; then \
 		templ generate; \
 	else \

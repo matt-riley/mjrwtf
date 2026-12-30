@@ -214,7 +214,16 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 			error.textContent = '';
 			try {
 				const response = await fetch(form.action, { method: 'DELETE', redirect: 'error' });
-				if (!response.ok) throw new Error('Deletion failed');
+				if (response.status === 401) {
+					window.location.assign('/login');
+					return;
+				}
+				if (response.status === 429) {
+					error.textContent = 'Too many requests. Please wait before trying again.';
+					submit.disabled = false;
+					return;
+				}
+				if (!response.ok && response.status !== 404) throw new Error('Deletion failed');
 				// Reload the current page so pagination and totals reflect the server.
 				try {
 					sessionStorage.setItem('focusDashboardAfterDelete', 'true');
@@ -256,7 +265,12 @@ templ dashboardContent(urls []application.URLResponse, shortURL func(string) str
 			}
 			if (button.copyRequest !== request) return;
 			button.textContent = feedback;
-			button.feedbackTimer = setTimeout(() => { button.textContent = '📋'; }, 2500);
+			const status = button.nextElementSibling;
+			status.textContent = feedback + ' ' + button.dataset.url;
+			button.feedbackTimer = setTimeout(() => {
+				button.textContent = '📋';
+				status.textContent = '';
+			}, 2500);
 		}
 
 		function closeModal() {
@@ -333,12 +347,13 @@ templ urlTableRow(url application.URLResponse, shortURL string, clickCount int64
 				<button
 					data-url={ shortURL }
 					onclick="copyShortURL(this)"
-					aria-live="polite"
+					aria-label={ "Copy short URL for " + url.ShortCode }
 					class="ml-2 text-gray-400 hover:text-gray-600"
 					title="Copy short URL"
 				>
 					📋
 				</button>
+				<span role="status" class="sr-only"></span>
 			</div>
 		</td>
 		<td class="px-6 py-4">
@@ -361,6 +376,7 @@ templ urlTableRow(url application.URLResponse, shortURL string, clickCount int64
 				data-shortcode={ url.ShortCode }
 				data-url={ url.OriginalURL }
 				onclick="confirmDelete(this.dataset.shortcode, this.dataset.url)"
+				aria-label={ "Delete " + url.ShortCode }
 				class="text-red-600 hover:text-red-900"
 			>
 				Delete

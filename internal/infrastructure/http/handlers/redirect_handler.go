@@ -74,6 +74,7 @@ func (h *RedirectHandler) Redirect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if resp.IsGone {
+		w.Header().Set("Cache-Control", "no-store")
 		var buf bytes.Buffer
 		if renderErr := pages.Gone(resp.OriginalURL, resp.GoneStatusCode, resp.ArchiveURL).Render(r.Context(), &buf); renderErr != nil {
 			http.Error(w, "Link unavailable", resp.GoneStatusCode)

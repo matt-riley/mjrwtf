@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/application"
+	domainurl "github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/http/middleware"
 	"github.com/matt-riley/mjrwtf/internal/infrastructure/session"
 )
@@ -202,9 +204,15 @@ func TestPageHandler_CreatePage_POST_Success(t *testing.T) {
 	resp := w.Result()
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status 200, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/create" {
+		t.Fatalf("expected redirect to create page, got %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
+	get := httptest.NewRequest(http.MethodGet, "/create", nil)
+	for _, cookie := range resp.Cookies() {
+		get.AddCookie(cookie)
+	}
+	w = httptest.NewRecorder()
+	handler.CreatePage(w, get)
 
 	body := w.Body.String()
 	if !strings.Contains(body, "URL Shortened Successfully") {
@@ -397,8 +405,8 @@ func TestPageHandler_CreatePage_POST_Success_SecondaryToken(t *testing.T) {
 
 	h.CreatePage(w, req)
 
-	if w.Result().StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", w.Result().StatusCode)
+	if w.Result().StatusCode != http.StatusSeeOther {
+		t.Fatalf("expected status 303, got %d", w.Result().StatusCode)
 	}
 }
 
@@ -424,8 +432,8 @@ func TestPageHandler_CreatePage_POST_Success_PrimaryToken(t *testing.T) {
 
 	h.CreatePage(w, req)
 
-	if w.Result().StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", w.Result().StatusCode)
+	if w.Result().StatusCode != http.StatusSeeOther {
+		t.Fatalf("expected status 303, got %d", w.Result().StatusCode)
 	}
 }
 
@@ -558,5 +566,31 @@ func TestPageHandler_Dashboard_SessionAuth_ShowsLogoutAndHidesTailscaleIdentity(
 	}
 	if !strings.Contains(body, "action=\"/logout\"") {
 		t.Fatalf("expected logout form to be shown for session auth")
+	}
+}
+
+func TestCreateRetainsEscapedURLOnFailure(t *testing.T) {
+	const original = `https://example.com/?q="><script>&x=1`
+	for _, tc := range []struct {
+		token  string
+		err    error
+		status int
+	}{
+		{"wrong-secret", nil, 401},
+		{"valid-secret", domainurl.ErrInvalidOriginalURL, 400},
+		{"valid-secret", errors.New("storage failed"), 500},
+	} {
+		uc := &mockCreateURLUseCase{executeFunc: func(context.Context, application.CreateURLRequest) (*application.CreateURLResponse, error) {
+			return nil, tc.err
+		}}
+		h := NewPageHandler(uc, nil, []string{"valid-secret"}, newTestSessionStore(t), false)
+		form := url.Values{"original_url": {original}, "auth_token": {tc.token}}
+		req := httptest.NewRequest(http.MethodPost, "/create", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.CreatePage(w, req)
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), `value="`+html.EscapeString(original)+`"`) || strings.Contains(w.Body.String(), tc.token) {
+			t.Errorf("status %d: unexpected form response for %d", w.Code, tc.status)
+		}
 	}
 }

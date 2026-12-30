@@ -53,7 +53,7 @@ func goneContent(destinationURL string, statusCode int, archiveURL *string) temp
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"flex flex-col items-center justify-center min-h-[60vh]\"><div class=\"text-center max-w-2xl\"><h1 class=\"text-6xl font-bold text-gray-800\">Link unavailable</h1><p class=\"text-gray-600 mt-4\">The destination for this short link was last checked and returned HTTP ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"flex flex-col items-center justify-center min-h-[60vh]\"><div class=\"text-center w-full max-w-2xl\"><h1 class=\"text-4xl sm:text-6xl font-bold text-gray-800\">Link unavailable</h1><p class=\"text-gray-600 mt-4\">The destination for this short link was last checked and returned HTTP ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -66,7 +66,7 @@ func goneContent(destinationURL string, statusCode int, archiveURL *string) temp
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, ".</p><div class=\"bg-gray-50 border border-gray-200 rounded-lg p-4 mt-6 text-left\"><p class=\"text-sm text-gray-700 break-words\"><span class=\"font-semibold\">Destination:</span> ")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, ".</p><div class=\"bg-gray-50 border border-gray-200 rounded-lg p-4 mt-6 text-left\"><p class=\"text-sm text-gray-700 break-all\"><span class=\"font-semibold\">Destination:</span> ")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

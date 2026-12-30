@@ -656,3 +656,9 @@ func TestGenerator_InsertRetries(t *testing.T) {
 		})
 	}
 }
+
+func TestStylesheetRouteIsReserved(t *testing.T) {
+	if !reservedShortCode("assets") {
+		t.Fatal("assets must be reserved for static files")
+	}
+}

@@ -166,9 +166,39 @@ func TestTailnetCreateUsesDashboardIdentity(t *testing.T) {
 	req.Header.Set("Origin", "http://example.com")
 	w := httptest.NewRecorder()
 	srv.router.ServeHTTP(w, req)
+	require.Equal(t, 303, w.Code)
+	get := httptest.NewRequest("GET", w.Header().Get("Location"), nil)
+	for _, cookie := range w.Result().Cookies() {
+		get.AddCookie(cookie)
+	}
+	w = httptest.NewRecorder()
+	srv.router.ServeHTTP(w, get)
 	require.Equal(t, 200, w.Code)
+	require.Contains(t, w.Body.String(), "URL Shortened Successfully")
 	require.NotContains(t, w.Body.String(), `name="auth_token"`)
 	w = httptest.NewRecorder()
 	srv.router.ServeHTTP(w, httptest.NewRequest("GET", "/dashboard", nil))
 	require.Contains(t, w.Body.String(), "https://example.com/owned")
+}
+
+func TestPageFallbacksAndStylesheet(t *testing.T) {
+	srv := protectedFixture(t, false)
+	for _, tc := range []struct {
+		path   string
+		status int
+		media  string
+	}{
+		{"/a/b", 404, "text/html"},
+		{"/api/no/such/route", 404, "application/json"},
+		{"/assets/site.css", 200, "text/css"},
+	} {
+		w := httptest.NewRecorder()
+		srv.router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		require.Equal(t, tc.status, w.Code, tc.path)
+		require.Contains(t, w.Header().Get("Content-Type"), tc.media)
+		if tc.status == 200 {
+			require.Contains(t, w.Header().Get("Cache-Control"), "max-age=")
+			require.Contains(t, w.Body.String(), ".hidden")
+		}
+	}
 }
