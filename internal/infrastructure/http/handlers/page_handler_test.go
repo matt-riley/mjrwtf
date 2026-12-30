@@ -50,6 +50,9 @@ func TestPageHandler_Home(t *testing.T) {
 	if !strings.Contains(body, "mjr.wtf") {
 		t.Error("expected body to contain 'mjr.wtf'")
 	}
+	if strings.Count(body, `href="https://docs.mjr.wtf/api/"`) != 2 || strings.Contains(body, `href="/api/urls"`) {
+		t.Error("desktop and mobile API links must point to the public API documentation")
+	}
 	if !strings.Contains(body, "Welcome to mjr.wtf") {
 		t.Error("expected body to contain 'Welcome to mjr.wtf'")
 	}

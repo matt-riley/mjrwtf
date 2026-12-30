@@ -219,6 +219,20 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
     return codes;
   }
 
+  test('desktop and mobile API links navigate to public documentation', async ({ page }) => {
+    const origin = `http://127.0.0.1:${ctx.hostPort}`;
+    const docs = 'https://docs.mjr.wtf/api/';
+    await page.route(docs, route => route.fulfill({ contentType: 'text/html', body: 'API documentation' }));
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(origin);
+      if (width === 375) await page.locator('#mobile-menu-button').click();
+      const menu = page.locator(width === 375 ? '#mobile-menu' : 'header nav');
+      await menu.getByRole('link', { name: 'API', exact: true }).click();
+      await expect(page).toHaveURL(docs);
+    }
+  });
+
   test('an empty account offers to create the first URL', async ({ page }) => {
     const origin = await login(page);
     await page.goto(origin + '/dashboard?limit=1&offset=20');
