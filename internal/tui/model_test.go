@@ -300,7 +300,7 @@ func TestModel_View_EmptyState_OffsetNonZeroNotMisleading(t *testing.T) {
 func TestModel_View_EmptyState_FilterNotMisleading(t *testing.T) {
 	m := newModel(tui_config.Config{BaseURL: "http://example", Token: "t"}, nil)
 	m.loading = false
-	m.filterQuery = "abc"
+	m.appliedQuery = "abc"
 	m.urls = nil
 	m.filtered = nil
 
@@ -329,7 +329,7 @@ func TestListURLsCmd(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	msg := requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: srv.URL, Token: "t"}, 20, 40)())
+	msg := requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: srv.URL, Token: "t"}, 20, 40, 0)())
 	if msg.err != nil {
 		t.Fatalf("expected nil err, got %v", msg.err)
 	}
@@ -343,7 +343,7 @@ func TestListURLsCmd(t *testing.T) {
 		t.Fatalf("expected created_at")
 	}
 
-	msg = requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: ""}, 20, 0)())
+	msg = requireListURLsMsg(t, listURLsCmd(tui_config.Config{BaseURL: ""}, 20, 0, 0)())
 	if msg.err == nil {
 		t.Fatalf("expected err for empty baseURL")
 	}
@@ -689,5 +689,73 @@ func TestPendingMutation(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestListWhileEditing(t *testing.T) {
+	for _, key := range []rune{'c', '/'} {
+		m := newModel(tui_config.Config{}, nil)
+		m.urls = []tuiURL{{ShortCode: "abc"}, {ShortCode: "def"}}
+		m.filtered = m.urls
+		m.cursor = 1
+		next, _ := m.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
+		m = requireModel(t, next)
+		next, _ = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+		m = requireModel(t, next)
+		next, _ = m.Update(listURLsMsg{urls: m.urls, total: 2})
+		got := requireModel(t, next)
+		if got.mode != m.mode || got.cursor != 1 || got.createInput.Value() != m.createInput.Value() || got.filterQuery != m.filterQuery || len(got.filtered) != 2 {
+			t.Fatalf("editor interrupted for %q", key)
+		}
+	}
+}
+
+func TestAnalyticsResponseOrder(t *testing.T) {
+	m := newModel(tui_config.Config{}, nil)
+	m.loading = false
+	m.urls = []tuiURL{{ShortCode: "abc"}, {ShortCode: "def"}}
+	m.filtered = m.urls
+	update := func(msg tea.Msg) tea.Cmd {
+		next, cmd := m.Update(msg)
+		m = requireModel(t, next)
+		return cmd
+	}
+	key := func(k rune) tea.Cmd { return update(tea.KeyPressMsg{Code: k, Text: string(k)}) }
+	response := func(cmd tea.Cmd) getAnalyticsMsg {
+		t.Helper()
+		batch, ok := cmd().(tea.BatchMsg)
+		if !ok || len(batch) != 2 {
+			t.Fatal("expected analytics request")
+		}
+		msg, ok := batch[1]().(getAnalyticsMsg)
+		if !ok {
+			t.Fatal("expected analytics response")
+		}
+		return msg
+	}
+	old := response(key('a'))
+	update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	key('j')
+	current := response(key('a'))
+	current.err = nil
+	current.resp = &client.GetAnalyticsResponse{}
+	update(current)
+	update(old)
+	if m.analytics != current.resp || m.status != "Analytics loaded" {
+		t.Fatal(m.status)
+	}
+	key('t')
+	m.analyticsStartInput.SetValue("2025-11-20T00:00:00Z")
+	m.analyticsEndInput.SetValue("2025-11-22T23:59:59Z")
+	m.analyticsRangeFocus = 1
+	latest := response(update(tea.KeyPressMsg{Code: tea.KeyEnter}))
+	update(current)
+	if !m.analyticsLoading || m.analytics != nil {
+		t.Fatal("stale range applied")
+	}
+	update(latest)
+	update(current)
+	if m.analyticsLoading || m.analytics != nil || !strings.Contains(m.status, "failed") {
+		t.Fatal(m.status)
 	}
 }

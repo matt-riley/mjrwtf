@@ -41,7 +41,7 @@ func (m model) nextPage() (tea.Model, tea.Cmd) {
 	m.loading = true
 	m.status = "Loading next page..."
 	m.cursor = 0
-	return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+	return m, m.requestListURLs()
 }
 
 func (m model) prevPage() (tea.Model, tea.Cmd) {
@@ -59,7 +59,7 @@ func (m model) prevPage() (tea.Model, tea.Cmd) {
 	m.loading = true
 	m.status = "Loading previous page..."
 	m.cursor = 0
-	return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+	return m, m.requestListURLs()
 }
 
 func (m *model) startFilter() {
@@ -89,14 +89,14 @@ func (m *model) filterInput(k tea.KeyPressMsg) {
 }
 
 func (m *model) applyFilter() {
-	q := strings.ToLower(strings.TrimSpace(m.filterQuery))
-	if q == "" {
-		m.filtered = append([]tuiURL(nil), m.urls...)
-		m.cursor = 0
-		m.mode = modeBrowsing
-		return
-	}
+	m.appliedQuery = m.filterQuery
+	m.mode = modeBrowsing
+	m.cursor = 0
+	m.refreshFilteredURLs()
+}
 
+func (m *model) refreshFilteredURLs() {
+	q := strings.ToLower(strings.TrimSpace(m.appliedQuery))
 	filtered := make([]tuiURL, 0, len(m.urls))
 	for _, u := range m.urls {
 		if strings.Contains(strings.ToLower(u.ShortCode), q) || strings.Contains(strings.ToLower(u.OriginalURL), q) {
@@ -104,6 +104,7 @@ func (m *model) applyFilter() {
 		}
 	}
 	m.filtered = filtered
-	m.cursor = 0
-	m.mode = modeBrowsing
+	if m.cursor >= len(filtered) {
+		m.cursor = max(0, len(filtered)-1)
+	}
 }

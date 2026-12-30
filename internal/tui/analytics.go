@@ -12,20 +12,21 @@ import (
 )
 
 type getAnalyticsMsg struct {
-	resp *client.GetAnalyticsResponse
-	err  error
+	requestID uint64
+	resp      *client.GetAnalyticsResponse
+	err       error
 }
 
-func getAnalyticsCmd(cfg tui_config.Config, shortCode string, startTime, endTime *time.Time) tea.Cmd {
+func getAnalyticsCmd(cfg tui_config.Config, shortCode string, startTime, endTime *time.Time, requestID uint64) tea.Cmd {
 	return func() tea.Msg {
 		base := strings.TrimSpace(cfg.BaseURL)
 		if base == "" {
-			return getAnalyticsMsg{err: fmt.Errorf("base URL not set")}
+			return getAnalyticsMsg{requestID: requestID, err: fmt.Errorf("base URL not set")}
 		}
 
 		c, err := client.New(base, client.WithToken(cfg.Token), client.WithTimeout(5*time.Second))
 		if err != nil {
-			return getAnalyticsMsg{err: err}
+			return getAnalyticsMsg{requestID: requestID, err: err}
 		}
 
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
@@ -33,8 +34,13 @@ func getAnalyticsCmd(cfg tui_config.Config, shortCode string, startTime, endTime
 
 		resp, err := c.GetAnalytics(ctx, shortCode, startTime, endTime)
 		if err != nil {
-			return getAnalyticsMsg{err: err}
+			return getAnalyticsMsg{requestID: requestID, err: err}
 		}
-		return getAnalyticsMsg{resp: resp}
+		return getAnalyticsMsg{requestID: requestID, resp: resp}
 	}
+}
+
+func (m *model) requestGetAnalytics() tea.Cmd {
+	m.analyticsRequest++
+	return tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, m.analyticsStartTime, m.analyticsEndTime, m.analyticsRequest))
 }

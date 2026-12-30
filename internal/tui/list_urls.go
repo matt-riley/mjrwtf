@@ -30,28 +30,29 @@ type tuiURL struct {
 }
 
 type listURLsMsg struct {
-	urls  []tuiURL
-	total int
-	err   error
+	requestID uint64
+	urls      []tuiURL
+	total     int
+	err       error
 }
 
-func listURLsCmd(cfg tui_config.Config, limit, offset int) tea.Cmd {
+func listURLsCmd(cfg tui_config.Config, limit, offset int, requestID uint64) tea.Cmd {
 	return func() tea.Msg {
 		base := strings.TrimSpace(cfg.BaseURL)
 		if base == "" {
-			return listURLsMsg{err: fmt.Errorf("base URL not set")}
+			return listURLsMsg{requestID: requestID, err: fmt.Errorf("base URL not set")}
 		}
 
 		c, err := client.New(base, client.WithToken(cfg.Token), client.WithTimeout(5*time.Second))
 		if err != nil {
-			return listURLsMsg{err: err}
+			return listURLsMsg{requestID: requestID, err: err}
 		}
 
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 		resp, err := c.ListURLs(ctx, limit, offset)
 		if err != nil {
-			return listURLsMsg{err: err}
+			return listURLsMsg{requestID: requestID, err: err}
 		}
 
 		out := make([]tuiURL, 0, len(resp.URLs))
@@ -70,7 +71,7 @@ func listURLsCmd(cfg tui_config.Config, limit, offset int) tea.Cmd {
 			// If the server doesn’t return total, still behave sensibly.
 			total = offset + len(out)
 		}
-		return listURLsMsg{urls: out, total: total}
+		return listURLsMsg{requestID: requestID, urls: out, total: total}
 	}
 }
 
@@ -83,4 +84,9 @@ func truncate(s string, max int) string {
 		return s[:1]
 	}
 	return s[:max-1] + "…"
+}
+
+func (m *model) requestListURLs() tea.Cmd {
+	m.listRequest++
+	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset, m.listRequest))
 }

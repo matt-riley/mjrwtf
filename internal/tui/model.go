@@ -45,9 +45,10 @@ type model struct {
 	cfg      tui_config.Config
 	warnings []string
 
-	spinner spinner.Model
-	loading bool
-	status  string
+	spinner     spinner.Model
+	loading     bool
+	listRequest uint64
+	status      string
 
 	createInput   textinput.Model
 	createLoading bool
@@ -58,14 +59,16 @@ type model struct {
 
 	mode viewMode
 
-	urls        []tuiURL
-	filtered    []tuiURL
-	cursor      int
-	filterQuery string
-	total       int
+	urls         []tuiURL
+	filtered     []tuiURL
+	cursor       int
+	filterQuery  string
+	appliedQuery string
+	total        int
 
 	// Analytics view state
 	analyticsLoading   bool
+	analyticsRequest   uint64
 	analytics          *client.GetAnalyticsResponse
 	analyticsShortCode string
 	analyticsScroll    int
@@ -127,7 +130,7 @@ func newModel(cfg tui_config.Config, warnings []string) model {
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+	return tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset, m.listRequest))
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -257,7 +260,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analytics = nil
 				m.analyticsScroll = 0
 				m.status = "Loading analytics..."
-				return m, tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, m.analyticsStartTime, m.analyticsEndTime))
+				return m, m.requestGetAnalytics()
 			default:
 				var cmd tea.Cmd
 				if m.analyticsRangeFocus == 0 {
@@ -271,10 +274,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case modeViewingAnalytics:
 			switch msg.String() {
 			case "b", "esc":
+				m.analyticsLoading = false
 				m.mode = modeBrowsing
 				m.status = "Back to list"
 				return m, nil
 			case "t":
+				m.analyticsLoading = false
 				m.mode = modeAnalyticsTimeRange
 				m.analyticsRangeFocus = 0
 
@@ -301,7 +306,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analytics = nil
 				m.analyticsScroll = 0
 				m.status = "Refreshing analytics..."
-				return m, tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, m.analyticsStartTime, m.analyticsEndTime))
+				return m, m.requestGetAnalytics()
 			case "j", "down":
 				lines := m.analyticsLines()
 				visible := m.analyticsVisibleLines()
@@ -359,7 +364,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "r":
 				m.loading = true
 				m.status = "Refreshing..."
-				return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+				return m, m.requestListURLs()
 			case "c":
 				m.mode = modeCreating
 				m.createInput.SetValue("")
@@ -386,7 +391,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.analyticsStartTime = nil
 				m.analyticsEndTime = nil
 				m.status = "Loading analytics..."
-				return m, tea.Batch(m.spinner.Tick, getAnalyticsCmd(m.cfg, m.analyticsShortCode, nil, nil))
+				return m, m.requestGetAnalytics()
 			case "d":
 				if m.loading {
 					return m, nil
@@ -431,18 +436,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case listURLsMsg:
+		if msg.requestID != m.listRequest {
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
+			if m.mode != modeBrowsing {
+				return m, nil
+			}
 			m.status = fmt.Sprintf("List failed: %v", msg.err)
 			return m, nil
 		}
 		m.urls = msg.urls
 		m.total = msg.total
-		m.applyFilter() // reapply current filter after refresh/page change
+		m.refreshFilteredURLs()
+		if m.mode != modeBrowsing {
+			return m, nil
+		}
 		m.status = fmt.Sprintf("Loaded %d/%d", len(m.filtered), m.total)
 		return m, nil
 
 	case getAnalyticsMsg:
+		if msg.requestID != m.analyticsRequest || m.mode != modeViewingAnalytics {
+			return m, nil
+		}
 		m.analyticsLoading = false
 		if msg.err != nil {
 			if apiErr, ok := msg.err.(*client.APIError); ok {
@@ -466,7 +483,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if apiErr.StatusCode == 404 {
 					m.status = fmt.Sprintf("Delete: %s not found (already deleted?)", msg.shortCode)
 					m.loading = true
-					return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+					return m, m.requestListURLs()
 				}
 				m.status = fmt.Sprintf("Delete failed (%d): %s", apiErr.StatusCode, apiErr.Message)
 			} else {
@@ -538,7 +555,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cursor = 0
 
 		m.loading = true
-		return m, tea.Batch(m.spinner.Tick, listURLsCmd(m.cfg, m.pageSize, m.offset))
+		return m, m.requestListURLs()
 	}
 
 	return m, nil
@@ -601,7 +618,7 @@ func (m model) mainLine() string {
 
 		if len(m.filtered) == 0 {
 			msgText := "No URLs yet. Press [c] to create one, or [r] to refresh."
-			if strings.TrimSpace(m.filterQuery) != "" {
+			if strings.TrimSpace(m.appliedQuery) != "" {
 				msgText = "No matches for filter. Press [/] to change the filter (or [/] then [esc] to clear)."
 			} else if m.offset > 0 {
 				msgText = "No URLs on this page. Press [p] for previous page, or [r] to refresh."
