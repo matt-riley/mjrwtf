@@ -2,12 +2,15 @@ package repository
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/domain/click"
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
 	"github.com/matt-riley/mjrwtf/internal/migrations"
+	"github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
 )
 
@@ -514,5 +517,106 @@ func TestSQLiteClickRepository_EquivalentWindows(t *testing.T) {
 		if stats.TotalCount != 3 || stats.ByCountry["GB"] != 3 || stats.ByReferrer["example"] != 3 {
 			t.Errorf("%s: got %+v, want three matching clicks", zone, stats)
 		}
+	}
+}
+
+func TestSQLiteClickRepository_AnalyticsSnapshot(t *testing.T) {
+	for _, ranged := range []bool{false, true} {
+		name := "all time"
+		if ranged {
+			name = "range"
+		}
+		t.Run(name, func(t *testing.T) {
+			db, cleanup := setupSQLiteTestDB(t)
+			defer cleanup()
+			ctx := t.Context()
+			var path string
+			var seq int
+			var schema string
+			if err := db.QueryRowContext(ctx, "PRAGMA database_list").Scan(&seq, &schema, &path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=WAL"); err != nil {
+				t.Fatal(err)
+			}
+			writer, openErr := sql.Open("sqlite3", path)
+			if openErr != nil {
+				t.Fatal(openErr)
+			}
+			defer writer.Close()
+			u, _ := url.NewURL("test", "https://example.com", "owner")
+			if err := NewSQLiteURLRepository(db).Create(ctx, u); err != nil {
+				t.Fatal(err)
+			}
+			repo := NewSQLiteClickRepository(db)
+			event := &click.Click{URLID: u.ID, ClickedAt: time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC), Country: "GB", Referrer: "example"}
+			if err := repo.Record(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+			read := func(ctx context.Context) (*click.Stats, error) {
+				if !ranged {
+					return repo.GetStatsByURL(ctx, u.ID)
+				}
+				stats, err := repo.GetStatsByURLAndTimeRange(ctx, u.ID, event.ClickedAt.Add(-time.Hour), event.ClickedAt.Add(time.Hour))
+				if err != nil {
+					return nil, err
+				}
+				return &click.Stats{TotalCount: stats.TotalCount, ByCountry: stats.ByCountry, ByReferrer: stats.ByReferrer}, nil
+			}
+			// SQLite authorizes the country query after the total has been read.
+			var inserted, deny bool
+			var writeErr error
+			conn, connErr := db.Conn(ctx)
+			if connErr != nil {
+				t.Fatal(connErr)
+			}
+			if err := conn.Raw(func(raw any) error {
+				sqlite, ok := raw.(*sqlite3.SQLiteConn)
+				if !ok {
+					return errors.New("expected SQLite connection")
+				}
+				sqlite.RegisterAuthorizer(func(op int, table, column, _ string) int {
+					if op == sqlite3.SQLITE_READ && table == "clicks" && column == "country" {
+						if deny {
+							return sqlite3.SQLITE_DENY
+						}
+						if !inserted {
+							inserted = true
+							writeErr = NewSQLiteClickRepository(writer).Record(ctx, event)
+						}
+					}
+					return sqlite3.SQLITE_OK
+				})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+			stats, readErr := read(ctx)
+			if readErr != nil || !inserted || writeErr != nil {
+				t.Fatalf("read: %v, inserted: %t, write: %v", readErr, inserted, writeErr)
+			}
+			if stats.TotalCount != 1 || stats.ByCountry["GB"] != 1 || stats.ByReferrer["example"] != 1 || (!ranged && stats.ByDate["2026-03-01"] != 1) {
+				t.Fatalf("inconsistent snapshot: %+v", stats)
+			}
+			deny = true
+			if _, err := read(ctx); err == nil {
+				t.Fatal("expected query error")
+			}
+			deny = false
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+			if _, err := read(canceled); !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected cancellation, got %v", err)
+			}
+			retry, stop := context.WithTimeout(ctx, time.Second)
+			defer stop()
+			stats, readErr = read(retry)
+			if readErr != nil || stats.TotalCount != 2 {
+				t.Fatalf("retry: %+v, %v", stats, readErr)
+			}
+		})
 	}
 }

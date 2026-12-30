@@ -44,14 +44,22 @@ func (r *SQLiteClickRepository) Record(ctx context.Context, c *click.Click) erro
 
 // GetStatsByURL retrieves aggregate statistics for a specific URL
 func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) (*click.Stats, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, mapClickSQLError(err)
+	}
+	// End the read snapshot on all paths, including cancellation.
+	defer func() { _ = tx.Rollback() }()
+	queries := r.queries.WithTx(tx)
+
 	// Get total count
-	totalCount, err := r.queries.GetTotalClickCount(ctx, urlID)
+	totalCount, err := queries.GetTotalClickCount(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
 
 	// Get clicks by country
-	countryRows, err := r.queries.GetClicksByCountry(ctx, urlID)
+	countryRows, err := queries.GetClicksByCountry(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
@@ -64,7 +72,7 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 	}
 
 	// Get clicks by referrer
-	referrerRows, err := r.queries.GetClicksByReferrer(ctx, urlID)
+	referrerRows, err := queries.GetClicksByReferrer(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
@@ -77,7 +85,7 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 	}
 
 	// Get clicks by date
-	dateRows, err := r.queries.GetClicksByDate(ctx, urlID)
+	dateRows, err := queries.GetClicksByDate(ctx, urlID)
 	if err != nil {
 		return nil, mapClickSQLError(err)
 	}
@@ -100,10 +108,18 @@ func (r *SQLiteClickRepository) GetStatsByURL(ctx context.Context, urlID int64) 
 
 // GetStatsByURLAndTimeRange retrieves statistics for a URL within a time range
 func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, urlID int64, startTime, endTime time.Time) (*click.TimeRangeStats, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, mapClickSQLError(err)
+	}
+	// End the read snapshot on all paths, including cancellation.
+	defer func() { _ = tx.Rollback() }()
+	queries := r.queries.WithTx(tx)
+
 	const timestamp = "2006-01-02 15:04:05.999999999"
 	start := startTime.UTC().Format(timestamp)
 	end := endTime.UTC().Format(timestamp)
-	totalCount, err := r.queries.GetTotalClickCountInTimeRange(ctx, sqliterepo.GetTotalClickCountInTimeRangeParams{
+	totalCount, err := queries.GetTotalClickCountInTimeRange(ctx, sqliterepo.GetTotalClickCountInTimeRangeParams{
 		UrlID:     urlID,
 		StartTime: &start,
 		EndTime:   &end,
@@ -113,7 +129,7 @@ func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, u
 	}
 
 	// Get clicks by country in time range
-	countryRows, err := r.queries.GetClicksByCountryInTimeRange(ctx, sqliterepo.GetClicksByCountryInTimeRangeParams{
+	countryRows, err := queries.GetClicksByCountryInTimeRange(ctx, sqliterepo.GetClicksByCountryInTimeRangeParams{
 		UrlID:     urlID,
 		StartTime: &start,
 		EndTime:   &end,
@@ -130,7 +146,7 @@ func (r *SQLiteClickRepository) GetStatsByURLAndTimeRange(ctx context.Context, u
 	}
 
 	// Get clicks by referrer in time range
-	referrerRows, err := r.queries.GetClicksByReferrerInTimeRange(ctx, sqliterepo.GetClicksByReferrerInTimeRangeParams{
+	referrerRows, err := queries.GetClicksByReferrerInTimeRange(ctx, sqliterepo.GetClicksByReferrerInTimeRangeParams{
 		UrlID:     urlID,
 		StartTime: &start,
 		EndTime:   &end,
