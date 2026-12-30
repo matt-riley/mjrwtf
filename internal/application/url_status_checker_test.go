@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/matt-riley/mjrwtf/internal/domain/url"
@@ -343,8 +344,14 @@ func TestURLStatusChecker_TransientFailuresPreserveGoneRedirect(t *testing.T) {
 				return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(""))}, nil
 			})}
 			checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{BatchSize: 1, Concurrency: 1}, zerolog.Nop(), WithURLStatusCheckerHTTPClient(client))
-			for i, observation := range []int{gone, 0, http.StatusServiceUnavailable, http.StatusOK} {
+			for i, observation := range []int{gone, 0, http.StatusServiceUnavailable, 408, 425, 429, 401, 403, http.StatusOK, http.StatusFound} {
 				code = observation
+				if code == http.StatusFound {
+					// Start the redirect recovery check from the same confirmed state.
+					original := repo.upserts[0]
+					due.GoneAt, due.LastStatusCode = original.GoneAt, original.LastStatusCode
+					due.ArchiveURL, due.ArchiveCheckedAt = original.ArchiveURL, original.ArchiveCheckedAt
+				}
 				checker.RunOnce(ctx)
 				require.Len(t, repo.upserts, i+1)
 				st := repo.upserts[i]
@@ -355,7 +362,7 @@ func TestURLStatusChecker_TransientFailuresPreserveGoneRedirect(t *testing.T) {
 				due.ArchiveCheckedAt = st.ArchiveCheckedAt
 				resp, err := redirect.Execute(ctx, RedirectRequest{ShortCode: due.ShortCode})
 				require.NoError(t, err)
-				if code == http.StatusOK {
+				if code == http.StatusOK || code == http.StatusFound {
 					assert.False(t, resp.IsGone)
 					assert.Nil(t, st.GoneAt)
 					assert.Nil(t, st.ArchiveURL)
@@ -370,4 +377,132 @@ func TestURLStatusChecker_TransientFailuresPreserveGoneRedirect(t *testing.T) {
 			}
 		})
 	}
+}
+
+type observedStatusRepo struct {
+	fakeURLStatusRepo
+	limits     []int
+	persistErr error
+}
+
+func (r *observedStatusRepo) ListDueForStatusCheck(_ context.Context, _, _ time.Time, limit int) ([]*urlstatus.DueURL, error) {
+	r.limits = append(r.limits, limit)
+	return r.due, nil
+}
+func (r *observedStatusRepo) Upsert(ctx context.Context, st *urlstatus.URLStatus) error {
+	if err := r.fakeURLStatusRepo.Upsert(ctx, st); err != nil {
+		return err
+	}
+	return r.persistErr
+}
+
+func TestCheckerCancellationAndPersistenceErrors(t *testing.T) {
+	for _, cancelPass := range []bool{false, true} {
+		repo := &observedStatusRepo{persistErr: errors.New("write failed")}
+		for id := range 4 {
+			repo.due = append(repo.due, &urlstatus.DueURL{URLID: int64(id + 1), OriginalURL: "https://example.com"})
+		}
+		var log bytes.Buffer
+		ctx, cancel := context.WithCancel(t.Context())
+		calls := 0
+		client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			if cancelPass {
+				cancel()
+				return nil, context.Canceled
+			}
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		})}
+		checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{Concurrency: 1}, zerolog.New(&log), WithURLStatusCheckerHTTPClient(client))
+		checker.RunOnce(ctx)
+		cancel()
+		if cancelPass {
+			require.Equal(t, 1, calls)
+			require.Empty(t, repo.upserts)
+			require.NotContains(t, log.String(), `"level":"error"`)
+		} else {
+			require.Len(t, repo.upserts, 4)
+			require.Contains(t, log.String(), `"level":"error"`)
+			require.Contains(t, log.String(), "write failed")
+		}
+	}
+}
+
+func TestCheckerScheduleAndConcurrency(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := &observedStatusRepo{}
+		for id := range 3 {
+			repo.due = append(repo.due, &urlstatus.DueURL{URLID: int64(id + 1), OriginalURL: "https://example.com"})
+		}
+		started := make(chan struct{}, 8)
+		release := make(chan struct{})
+		client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			started <- struct{}{}
+			<-release
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		})}
+		checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{Enabled: true, PollInterval: time.Minute, BatchSize: 3, Concurrency: 2}, zerolog.Nop(), WithURLStatusCheckerHTTPClient(client))
+		checker.Start(t.Context())
+		synctest.Wait()
+		assert.Len(t, started, 2)
+		close(release)
+		synctest.Wait()
+		repo.mu.Lock()
+		startupCount := len(repo.upserts)
+		repo.mu.Unlock()
+		assert.Equal(t, 3, startupCount)
+		// Virtual time advances only when every goroutine in the bubble blocks.
+		<-time.After(time.Minute)
+		synctest.Wait()
+		checker.Shutdown()
+		require.Equal(t, []int{3, 3}, repo.limits)
+		require.Len(t, repo.upserts, 6)
+	})
+}
+
+func TestCheckerArchiveRecheckAndGoneSince(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	gone := now.Add(-30 * 24 * time.Hour)
+	checked := now.Add(-time.Hour)
+	archive := "https://web.archive.org/example"
+	item := &urlstatus.DueURL{URLID: 1, OriginalURL: "https://example.com", GoneAt: &gone, ArchiveURL: &archive, ArchiveCheckedAt: &checked}
+	repo := &fakeURLStatusRepo{due: []*urlstatus.DueURL{item}}
+	lookups := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "archive.org" {
+			lookups++
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+		}
+		return &http.Response{StatusCode: 410, Body: http.NoBody}, nil
+	})}
+	checker := NewURLStatusChecker(repo, URLStatusCheckerConfig{ArchiveLookupEnabled: true, ArchiveRecheckInterval: 2 * time.Hour}, zerolog.Nop(), WithURLStatusCheckerHTTPClient(client), WithURLStatusCheckerNow(func() time.Time { return now }))
+	checker.RunOnce(t.Context())
+	require.Len(t, repo.upserts, 1)
+	require.Zero(t, lookups)
+	require.Equal(t, &archive, repo.upserts[0].ArchiveURL)
+	require.Equal(t, &gone, repo.upserts[0].GoneAt)
+	now = now.Add(time.Hour)
+	checker.RunOnce(t.Context())
+	require.Len(t, repo.upserts, 2)
+	require.Equal(t, 1, lookups)
+	require.Nil(t, repo.upserts[1].ArchiveURL)
+	require.Equal(t, &gone, repo.upserts[1].GoneAt)
+}
+func TestCheckerDefaultHTTPPolicy(t *testing.T) {
+	checker := NewURLStatusChecker(nil, URLStatusCheckerConfig{}, zerolog.Nop())
+	require.Equal(t, 10*time.Second, checker.client.Timeout)
+	// Replace only the network transport so the default redirect policy is exercised.
+	checker.client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != "/start" {
+			t.Fatalf("followed redirect to %s", req.URL)
+		}
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": {"/next"}},
+			Body:       http.NoBody,
+		}, nil
+	})
+	code, err := checker.fetchStatusCode(t.Context(), "https://example.com/start")
+	require.NoError(t, err)
+	require.Equal(t, http.StatusFound, code)
 }

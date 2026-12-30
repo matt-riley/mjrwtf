@@ -20,6 +20,13 @@ func setupTestDB(tb testing.TB) *sql.DB {
 		tb.Fatalf("failed to open test database: %v", err)
 	}
 
+	migrateTestDB(tb, db)
+	return db
+}
+
+func migrateTestDB(tb testing.TB, db *sql.DB) {
+	tb.Helper()
+
 	// For in-memory SQLite, limit to 1 connection to serialize writes
 	// This prevents SQLITE_BUSY errors during concurrent operations
 	db.SetMaxOpenConns(1)
@@ -35,8 +42,6 @@ func setupTestDB(tb testing.TB) *sql.DB {
 		db.Close()
 		tb.Fatalf("failed to run migrations: %v", err)
 	}
-
-	return db
 }
 
 // testConfig creates a test configuration with sensible defaults

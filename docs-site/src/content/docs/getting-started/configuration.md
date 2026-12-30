@@ -69,7 +69,9 @@ start, startup fails instead of falling back to public admin access.
 A background job can periodically check whether destination URLs are returning HTTP 404/410 and store the last seen status.
 
 - Redirects **do not** perform a live/on-request destination check.
-- If a short URL is marked as gone, `GET /{shortCode}` returns an HTML interstitial with the stored status code (404 or 410) and (when available) a Wayback Machine link.
+- Disabling the checker bypasses stored gone statuses without deleting them. Re-enabling it restores the stored decisions until a new check updates them.
+- Timeouts, connection errors and HTTP 401, 403, 408, 425, 429 and 5xx responses preserve the last confirmed gone status and eligible archive. A 2xx or 3xx response clears it.
+- When the checker is enabled and a short URL is marked as gone, `GET /{shortCode}` returns an HTML interstitial with the stored status code (404 or 410) and (when available) a Wayback Machine link.
 
 Environment variables (Go duration format like `5m`, `6h`, `168h`):
 

@@ -131,6 +131,9 @@ test.describe('UI E2E: /create persists to SQLite (go server)', () => {
       ...process.env,
       DATABASE_URL: dbPath,
       AUTH_TOKENS: ctx.authToken,
+      // The fixture seeds statuses after startup. Do not probe live destinations.
+      URL_STATUS_CHECKER_ENABLED: 'true',
+      URL_STATUS_CHECKER_POLL_INTERVAL: '24h',
       SERVER_PORT: String(ctx.hostPort),
       BASE_URL: 'https://sho.rt/',
     };

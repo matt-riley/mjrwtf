@@ -16,7 +16,9 @@ import (
 func TestHeadRoutes(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
-	srv, err := New(testConfig(), db, testLogger())
+	cfg := testConfig()
+	cfg.URLStatusCheckerEnabled = true
+	srv, err := New(cfg, db, testLogger())
 	require.NoError(t, err)
 	defer stopFixture(t, srv)
 	ts := httptest.NewServer(srv.Router())
@@ -54,4 +56,30 @@ func TestHeadRoutes(t *testing.T) {
 	var clicks int
 	require.NoError(t, db.QueryRow("SELECT count(*) FROM clicks").Scan(&clicks))
 	require.Zero(t, clicks)
+}
+
+func TestCheckerTogglePreservesStoredStatus(t *testing.T) {
+	db := setupTestDB(t)
+	defer db.Close()
+	link, err := url.NewURL("toggle", "https://example.com", "owner")
+	require.NoError(t, err)
+	require.NoError(t, repository.NewSQLiteURLRepository(db).Create(t.Context(), link))
+	now := time.Now()
+	code := int64(http.StatusGone)
+	require.NoError(t, repository.NewSQLiteURLStatusRepository(db).Upsert(t.Context(), &urlstatus.URLStatus{URLID: link.ID, GoneAt: &now, LastCheckedAt: &now, LastStatusCode: &code}))
+	for _, enabled := range []bool{true, false, true} {
+		cfg := testConfig()
+		cfg.URLStatusCheckerEnabled = enabled
+		srv, err := New(cfg, db, testLogger())
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		srv.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/toggle", nil))
+		stopFixture(t, srv)
+		if enabled {
+			require.Equal(t, 410, rec.Code)
+		} else {
+			require.Equal(t, 302, rec.Code)
+			require.Equal(t, link.OriginalURL, rec.Header().Get("Location"))
+		}
+	}
 }
