@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,7 +194,7 @@ func TestAnalyticsHandler_GetAnalytics_NotFound(t *testing.T) {
 func TestAnalyticsHandler_GetAnalytics_Unauthorized(t *testing.T) {
 	useCase := &mockGetAnalyticsUseCase{
 		executeFunc: func(ctx context.Context, req application.GetAnalyticsRequest) (*application.GetAnalyticsResponse, error) {
-			return nil, url.ErrUnauthorizedDeletion
+			return nil, url.ErrUnauthorizedAnalytics
 		},
 	}
 
@@ -214,6 +215,9 @@ func TestAnalyticsHandler_GetAnalytics_Unauthorized(t *testing.T) {
 	// Check status code - should be 403 Forbidden
 	if w.Code != http.StatusForbidden {
 		t.Errorf("expected status 403, got %d", w.Code)
+	}
+	if strings.TrimSpace(w.Body.String()) != `{"error":"unauthorized: you can only view analytics for URLs you created"}` {
+		t.Errorf("unexpected response: %s", w.Body.String())
 	}
 }
 

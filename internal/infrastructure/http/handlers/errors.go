@@ -57,7 +57,7 @@ func handleDomainError(w http.ResponseWriter, err error) {
 		respondError(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, url.ErrInvalidCreatedBy):
 		respondError(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, url.ErrUnauthorizedDeletion):
+	case errors.Is(err, url.ErrUnauthorizedDeletion), errors.Is(err, url.ErrUnauthorizedAnalytics):
 		respondError(w, err.Error(), http.StatusForbidden)
 	case errors.Is(err, url.ErrMissingURLScheme):
 		respondError(w, err.Error(), http.StatusBadRequest)
