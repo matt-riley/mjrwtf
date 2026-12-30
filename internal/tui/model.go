@@ -367,7 +367,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "r":
 				m.loading = true
 				m.status = "Refreshing..."
-				return m, m.requestListURLs()
+				return m, m.requestListURLs(m.offset)
 			case "c":
 				m.editorSession++
 				m.mode = modeCreating
@@ -451,6 +451,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("List failed: %v", msg.err)
 			return m, nil
 		}
+		if msg.offset != m.offset {
+			m.cursor = 0
+		}
+		m.offset = msg.offset
 		m.urls = msg.urls
 		m.total = msg.total
 		m.refreshFilteredURLs()
@@ -487,7 +491,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if apiErr.StatusCode == 404 {
 					m.status = fmt.Sprintf("Delete: %s not found (already deleted?)", msg.shortCode)
 					m.loading = true
-					return m, m.requestListURLs()
+					return m, m.requestListURLs(m.offset)
 				}
 				m.status = fmt.Sprintf("Delete failed (%d): %s", apiErr.StatusCode, apiErr.Message)
 			} else {
@@ -509,22 +513,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.urls = remaining
 
-		remainingFiltered := make([]tuiURL, 0, len(m.filtered))
-		for _, u := range m.filtered {
-			if u.ShortCode == msg.shortCode {
-				continue
-			}
-			remainingFiltered = append(remainingFiltered, u)
-		}
-		m.filtered = remainingFiltered
-		if m.cursor >= len(m.filtered) {
-			m.cursor = len(m.filtered) - 1
-		}
-		if m.cursor < 0 {
-			m.cursor = 0
-		}
-
+		m.refreshFilteredURLs()
 		m.status = fmt.Sprintf("Deleted: %s", msg.shortCode)
+		if m.offset+len(m.urls) < m.total || (len(m.urls) == 0 && m.offset > 0) {
+			m.loading = true
+			return m, m.requestListURLs(min(m.offset, max(0, (m.total-1)/m.pageSize*m.pageSize)))
+		}
 		return m, nil
 
 	case createURLMsg:
@@ -555,11 +549,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		// New URLs are listed newest-first, so jump to the first page to make the created URL visible.
-		m.offset = 0
 		m.cursor = 0
 
 		m.loading = true
-		return m, m.requestListURLs()
+		return m, m.requestListURLs(0)
 	default:
 		return m.updateEditor(msg)
 	}
