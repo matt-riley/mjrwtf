@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/matt-riley/mjrwtf/internal/client"
 	"github.com/matt-riley/mjrwtf/internal/tui/tui_config"
 )
@@ -88,16 +89,11 @@ func terminalText(s string) string {
 	}, s)
 }
 
-func truncate(s string, max int) string {
-	s = strings.TrimSpace(terminalText(s))
-	runes := []rune(s)
-	if max <= 0 || len(runes) <= max {
-		return s
+func truncate(s string, width int) string {
+	if width <= 0 {
+		return ""
 	}
-	if max <= 1 {
-		return string(runes[:1])
-	}
-	return string(runes[:max-1]) + "…"
+	return ansi.Truncate(strings.TrimSpace(terminalText(s)), width, "…")
 }
 
 func (m *model) requestListURLs(offset int) tea.Cmd {

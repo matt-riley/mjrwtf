@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func (m *model) cursorDown() {
@@ -68,16 +69,21 @@ func (m *model) cancelFilter() {
 }
 
 func (m *model) filterInput(k tea.KeyPressMsg) {
-	s := k.String()
-	switch s {
+	switch k.String() {
 	case "backspace":
-		if len(m.filterQuery) > 0 {
-			m.filterQuery = m.filterQuery[:len(m.filterQuery)-1]
+		// Delete the last grapheme, including any combining marks.
+		for tail := m.filterQuery; tail != ""; {
+			cluster, _ := ansi.FirstGraphemeCluster(tail, ansi.GraphemeWidth)
+			if len(cluster) == len(tail) {
+				m.filterQuery = m.filterQuery[:len(m.filterQuery)-len(tail)]
+				break
+			}
+			tail = tail[len(cluster):]
 		}
+	case "space":
+		m.filterQuery += " "
 	default:
-		if len(s) == 1 {
-			m.filterQuery += s
-		}
+		m.filterQuery += k.Text
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -193,5 +194,38 @@ func TestClient_GetAnalytics_BuildsRequestAndDecodesResponse(t *testing.T) {
 	}
 	if resp.TotalClicks != 150 {
 		t.Fatalf("expected total_clicks 150, got %d", resp.TotalClicks)
+	}
+}
+
+func TestRedirects(t *testing.T) {
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/target" {
+					if r.Method != http.MethodGet {
+						t.Errorf("unexpected redirect with %s", r.Method)
+					}
+					_, _ = w.Write([]byte("{}"))
+					return
+				}
+				http.Redirect(w, r, "/target", status)
+			}))
+			defer server.Close()
+			c, err := New(server.URL, WithHTTPClient(server.Client()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			_, createErr := c.CreateURL(ctx, "https://example.com")
+			deleteErr := c.DeleteURL(ctx, "abc")
+			for _, err := range []error{createErr, deleteErr} {
+				if err == nil || !strings.Contains(err.Error(), "redirected to "+server.URL+"/target") {
+					t.Fatalf("redirect error: %v", err)
+				}
+			}
+			if _, err := c.ListURLs(ctx, 0, 0); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

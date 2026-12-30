@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"io"
+	"os"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -79,5 +82,35 @@ func TestRun_InvalidFlags(t *testing.T) {
 
 	if err := Run([]string{"--nope"}); err == nil {
 		t.Fatalf("expected error")
+	}
+}
+
+func TestHelp(t *testing.T) {
+	for _, flag := range []string{"-h", "--help"} {
+		output, err := os.CreateTemp(t.TempDir(), "usage")
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stdout
+		os.Stdout = output
+		err = Run([]string{"--token", "secret", flag})
+		os.Stdout = old
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = output.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = output.Close(); err != nil {
+			t.Fatal(err)
+		}
+		usage := string(data)
+		if !strings.Contains(usage, "--base-url") || !strings.Contains(usage, "--token") || strings.Contains(usage, "secret") {
+			t.Fatal(usage)
+		}
 	}
 }

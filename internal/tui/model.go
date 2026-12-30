@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/matt-riley/mjrwtf/internal/client"
 	"github.com/matt-riley/mjrwtf/internal/tui/styles"
 	"github.com/matt-riley/mjrwtf/internal/tui/tui_config"
@@ -21,13 +22,9 @@ var clipboardWriteAll = clipboard.WriteAll
 var clipboardReadAll = clipboard.ReadAll
 
 const (
-	createInputSideMargin = 10
-	minCreateInputWidth   = 20
-	maxCreateInputWidth   = 100
+	maxCreateInputWidth = 100
 
-	analyticsInputsTotalMargin = 20
-	minAnalyticsInputWidth     = 20
-	maxAnalyticsInputWidth     = 40
+	maxAnalyticsInputWidth = 40
 
 	defaultTableURLWidth = 80
 	tableURLWidthMargin  = 60
@@ -37,9 +34,6 @@ const (
 	maxDetailURLWidth    = 120
 	detailURLWidthMargin = 20
 	minDetailURLWidth    = 30
-
-	statusWidthMargin = 4
-	minStatusWidth    = 10
 )
 
 type clipboardResult struct {
@@ -59,6 +53,7 @@ type model struct {
 	listLoaded       bool
 	initialListError string
 	status           string
+	preserveStatus   bool
 
 	createInput   textinput.Model
 	createLoading bool
@@ -104,7 +99,6 @@ func newModel(cfg tui_config.Config, warnings []string) model {
 
 	create := textinput.New()
 	create.Placeholder = "https://example.com"
-	create.CharLimit = 2048
 	create.SetWidth(80)
 
 	start := textinput.New()
@@ -135,6 +129,7 @@ func newModel(cfg tui_config.Config, warnings []string) model {
 	}
 	if len(warnings) > 0 {
 		m.status = warnings[0]
+		m.preserveStatus = true
 	}
 	return m
 }
@@ -149,27 +144,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		if m.width > 0 {
-			w := m.width - createInputSideMargin
-			if w < minCreateInputWidth {
-				w = minCreateInputWidth
-			}
-			if w > maxCreateInputWidth {
-				w = maxCreateInputWidth
-			}
-			m.createInput.SetWidth(w)
-
-			tw := (m.width - analyticsInputsTotalMargin) / 2
-			if tw < minAnalyticsInputWidth {
-				tw = minAnalyticsInputWidth
-			}
-			if tw > maxAnalyticsInputWidth {
-				tw = maxAnalyticsInputWidth
-			}
+			chrome := styles.PanelStyle.GetHorizontalFrameSize() + styles.InputBoxStyle.GetHorizontalFrameSize() + lipgloss.Width(m.createInput.Prompt) + 1
+			w := max(1, m.width-chrome)
+			m.createInput.SetWidth(min(w, maxCreateInputWidth))
+			tw := min(w, maxAnalyticsInputWidth)
 			m.analyticsStartInput.SetWidth(tw)
 			m.analyticsEndInput.SetWidth(tw)
 		}
 		return m, nil
+	case tea.PasteMsg:
+		if m.mode == modeFiltering {
+			m.filterQuery += terminalText(msg.Content)
+			return m, nil
+		}
+		return m.updateEditor(msg)
 	case tea.KeyPressMsg:
+		if m.preserveStatus {
+			m.preserveStatus = false
+			m.status = ""
+		}
 		switch msg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
@@ -453,7 +446,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.listLoaded {
 				m.initialListError = fmt.Sprintf("List failed: %v", msg.err)
 			}
-			if m.mode != modeBrowsing {
+			if m.mode != modeBrowsing && m.mode != modeFiltering {
 				return m, nil
 			}
 			m.status = fmt.Sprintf("List failed: %v", msg.err)
@@ -468,7 +461,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.urls = msg.urls
 		m.total = msg.total
 		m.refreshFilteredURLs()
-		if m.mode != modeBrowsing {
+		if m.mode != modeBrowsing || m.preserveStatus {
 			return m, nil
 		}
 		m.status = fmt.Sprintf("Loaded %d/%d", len(m.filtered), m.total)
@@ -524,6 +517,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.urls = remaining
 
 		m.refreshFilteredURLs()
+		m.preserveStatus = true
 		m.status = fmt.Sprintf("Deleted: %s", msg.shortCode)
 		if m.offset+len(m.urls) < m.total || (len(m.urls) == 0 && m.offset > 0) {
 			m.loading = true
@@ -549,6 +543,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mode = modeBrowsing
 		m.createInput.Blur()
 		m.createInput.SetValue("")
+		m.preserveStatus = true
 		if err := clipboardWriteAll(msg.resp.ShortURL); err != nil {
 			m.status = fmt.Sprintf("Created: %s (copy failed: %v)", msg.resp.ShortURL, err)
 		} else {
@@ -607,7 +602,7 @@ func (m model) updateEditor(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m model) View() tea.View {
+func (m model) header() string {
 	modeLabel := "Browse"
 	switch m.mode {
 	case modeFiltering:
@@ -632,33 +627,52 @@ func (m model) View() tea.View {
 	baseLabel := styles.MutedStyle.Render("Base URL:")
 	baseValue := styles.LinkStyle.Render(terminalText(baseURL))
 
-	if m.showingTable() && ((m.height > 0 && m.height < 12) || (m.width > 0 && m.width < 60)) {
-		body := styles.SelectedRowStyle.Render(terminalText(m.filtered[m.cursor].ShortCode))
-		if m.height != 1 {
-			body += "\n" + "[j/k] move  [n/p] page  [q] quit"
-		}
-		v := tea.NewView(body)
-		v.AltScreen = true
-		return v
-	}
+	return strings.Join([]string{title, "", fmt.Sprintf("%s %s", baseLabel, baseValue)}, "\n")
+}
 
-	body := strings.Join([]string{
-		title,
-		"",
-		fmt.Sprintf("%s %s", baseLabel, baseValue),
-		"",
-		m.mainLine(),
-		"",
-		m.footer(),
-	}, "\n")
+func (m model) View() tea.View {
+	header := m.header()
+	footer := m.footer()
+	content := m.mainLine()
+	body := header + "\n\n" + content + "\n\n" + footer
+	if m.compactList() || (m.height > 0 && lipgloss.Height(body) > m.height) {
+		// Keep the selected row and the footer when there is no room for the header.
+		lines := splitRenderedLines(content)
+		footerLines := splitRenderedLines(footer)
+		switch m.height {
+		case 1:
+			footerLines = nil
+			if m.mode == modeFiltering {
+				lines = []string{m.filterPrompt()}
+			}
+		case 2:
+			if m.status != "" || m.mode == modeFiltering {
+				footerLines = footerLines[1:]
+			} else {
+				footerLines = footerLines[:1]
+			}
+		}
+		if m.height > 0 {
+			lines = lines[:min(len(lines), m.height-len(footerLines))]
+		}
+		body = strings.Join(append(lines, footerLines...), "\n")
+	}
+	if m.width > 0 {
+		lines := splitRenderedLines(body)
+		for i, line := range lines {
+			lines[i] = ansi.Truncate(line, m.width, "…")
+		}
+		body = strings.Join(lines, "\n")
+	}
 
 	v := tea.NewView(body)
 	v.AltScreen = true
 	return v
 }
 
-func (m model) showingTable() bool {
-	return (m.mode == modeBrowsing || m.mode == modeFiltering) && !m.loading && len(m.filtered) > 0
+func (m model) compactList() bool {
+	return (m.mode == modeBrowsing || m.mode == modeFiltering) &&
+		((m.height > 0 && m.height < 12) || (m.width > 0 && m.width < 60))
 }
 
 func (m model) mainLine() string {
@@ -690,6 +704,22 @@ func (m model) mainLine() string {
 			return styles.BorderStyle.Padding(1, 2).Render(msg)
 		}
 
+		if m.compactList() {
+			visible := len(m.filtered)
+			if m.height > 0 {
+				visible = min(visible, max(1, m.height-2))
+			}
+			start := min(max(0, m.cursor-visible/2), len(m.filtered)-visible)
+			rows := make([]string, 0, visible)
+			for i, u := range m.filtered[start : start+visible] {
+				style := styles.UnselectedRowStyle
+				if start+i == m.cursor {
+					style = styles.SelectedRowStyle
+				}
+				rows = append(rows, style.Render(terminalText(u.ShortCode)+"  "+terminalText(u.OriginalURL)))
+			}
+			return strings.Join(rows, "\n")
+		}
 		urlMax := defaultTableURLWidth
 		if m.width > 0 {
 			urlMax = m.width - tableURLWidthMargin
@@ -857,7 +887,7 @@ func (m model) footer() string {
 		hintsLine = "[enter/y] confirm  [esc/n] cancel  [q] quit"
 	}
 
-	if m.showingTable() && m.width > 0 && m.width < len(hintsLine) {
+	if m.mode == modeBrowsing && m.width > 0 && m.width < lipgloss.Width(hintsLine) {
 		hintsLine = "[j/k] move  [n/p] page  [/] filter  [r] refresh  [q] quit"
 	}
 	if m.createLoading || m.deleteLoading {
@@ -867,18 +897,18 @@ func (m model) footer() string {
 	hints := styles.HintStyle.Render(hintsLine)
 	status := m.status
 	if m.mode == modeFiltering {
-		status = fmt.Sprintf("Filter: %s", m.filterQuery)
+		if strings.HasPrefix(status, "List failed:") {
+			hints = styles.HintStyle.Render(m.filterPrompt() + "  " + hintsLine)
+		} else {
+			status = m.filterPrompt()
+		}
 	}
 	if status == "" {
 		status = " "
 	}
 	status = terminalText(status)
 	if m.width > 0 {
-		max := m.width - statusWidthMargin
-		if max < minStatusWidth {
-			max = minStatusWidth
-		}
-		status = truncate(status, max)
+		status = ansi.Truncate(status, max(0, m.width-styles.StatusBarStyle.GetHorizontalFrameSize()), "…")
 	}
 
 	statusRendered := statusStyleForText(status).Render(status)
@@ -886,16 +916,22 @@ func (m model) footer() string {
 	return fmt.Sprintf("%s\n%s", hints, statusBox)
 }
 
+func (m model) filterPrompt() string {
+	query := terminalText(m.filterQuery)
+	if m.width > 0 {
+		available := max(0, m.width-styles.StatusBarStyle.GetHorizontalFrameSize()-len("Filter: "))
+		query = ansi.TruncateLeft(query, max(0, lipgloss.Width(query)-available), "")
+	}
+	return "Filter: " + query
+}
+
 func (m model) analyticsVisibleLines() int {
 	if m.height <= 0 {
 		return 20
 	}
-	// title + base URL + blank lines + footer consumes ~7 lines
-	v := m.height - 7
-	if v < 8 {
-		v = 8
-	}
-	return v
+	// Header, separating blank line, footer and scroll indicator.
+	chrome := lipgloss.Height(m.header()) + lipgloss.Height(m.footer()) + 3
+	return max(1, m.height-chrome)
 }
 
 func (m model) analyticsTimeRangeView() string {
@@ -1078,7 +1114,7 @@ func formatDateMapSection(title string, in map[string]int64, maxItems int) []str
 
 	shown := keys
 	if maxItems > 0 && len(keys) > maxItems {
-		shown = keys[:maxItems]
+		shown = keys[len(keys)-maxItems:]
 	}
 
 	rowStyle := lipgloss.NewStyle().Background(styles.Surface0).Foreground(styles.Text).Padding(0, 1)
@@ -1087,7 +1123,7 @@ func formatDateMapSection(title string, in map[string]int64, maxItems int) []str
 		inner = append(inner, rowStyle.Render(row))
 	}
 	if len(shown) < len(keys) {
-		inner = append(inner, styles.MutedStyle.Render(fmt.Sprintf("…and %d more", len(keys)-len(shown))))
+		inner = append(inner, styles.MutedStyle.Render(fmt.Sprintf("…and %d older dates omitted", len(keys)-len(shown))))
 	}
 	return splitRenderedLines(styles.BorderStyle.Padding(1, 2).Render(strings.Join(inner, "\n")))
 }
