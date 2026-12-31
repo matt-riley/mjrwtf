@@ -1,0 +1,17 @@
+@import "tailwindcss" source(none);
+@source "./layouts/*.templ";
+@source "./pages/*.templ";
+
+@layer base {
+  /* Tailwind v4 preflight resets margin on all elements, including <dialog>;
+     restore browser-default centering for modal dialogs. */
+  dialog {
+    margin: auto;
+  }
+
+  /* Restore pointer cursor on enabled buttons (changed to default in Tailwind v4). */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
