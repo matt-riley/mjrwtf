@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.18](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.17...mjrwtf-v0.11.18) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update weekly patch and digest updates ([#813](https://github.com/matt-riley/mjrwtf/issues/813)) ([ab42d65](https://github.com/matt-riley/mjrwtf/commit/ab42d657ee845c691507bf895242614cefa94470))
+
 ## [0.11.17](https://github.com/matt-riley/mjrwtf/compare/mjrwtf-v0.11.16...mjrwtf-v0.11.17) (2026-12-30)
 
 ### Upgrade guidance
