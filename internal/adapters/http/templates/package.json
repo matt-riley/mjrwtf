@@ -5,6 +5,6 @@
     "build": "tailwindcss --content './{layouts,pages}/*.templ' --minify -o site.css"
   },
   "devDependencies": {
-    "tailwindcss": "3.4.17"
+    "tailwindcss": "4.3.5"
   }
 }
